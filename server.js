@@ -48,7 +48,7 @@ function send(r){
   const n=r.players.length;
   r.players.forEach((p,i)=>{if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify({
     me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:p.hand,blind:r.phase=='bid'&&i==r.dealer,
-    taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
+    draw:r.draw||null,host:r.host==p.token||!r.players.some(x=>x.token==r.host&&x.ws),taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
     score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat}))});
   pushLists();
 }
@@ -82,6 +82,29 @@ function tick(r){
   r.busy=true;
   setTimeout(()=>{r.busy=false;if(r.phase!='lobby')act(r,who,aiMove(r,who))},r.phase=='bid'?3000:1000);
 }
+// ---------- Tirage aux as ----------
+const isHost=(r,i)=>r.players[i].token==r.host||!r.players.some(x=>x.token==r.host&&x.ws);
+function startDraw(r){
+  const n=r.players.length,need=n/2,host=Math.max(0,r.players.findIndex(p=>p.token&&p.token==r.host));
+  const full=()=>shuffle(SU.flatMap(s=>RK.map(k=>k+s)));
+  let deck=full(),cur=(host+1)%n;const have=new Set(),order=[],seq=[];
+  while(order.length<need){
+    if(!have.has(cur)){if(!deck.length)deck=full();const c=deck.pop();seq.push({p:cur,c});if(c.slice(0,-1)=='A'){have.add(cur);order.push(cur)}}
+    cur=(cur+1)%n;
+  }
+  r.phase='draw';r.draw={cards:[],team:[]};r.msg='Tirage aux as : les premiers à recevoir un as forment l\'équipe bleue…';send(r);
+  seq.forEach((s,i)=>setTimeout(()=>{
+    const ace=s.c.slice(0,-1)=='A';r.draw.cards.push(s);if(ace)r.draw.team.push(s.p);
+    r.msg=r.players[s.p].name+(ace?' reçoit un as !':' : pas d\'as.');send(r);
+  },900*(i+1)));
+  setTimeout(()=>{
+    const B=r.players.map((_,i)=>i).filter(i=>!have.has(i)),np=[];
+    for(let i=0;i<need;i++)np.push(r.players[order[i]],r.players[B[i]]);
+    const hp=r.players[host];r.players=np;r.dealer=np.indexOf(hp);
+    r.score=[0,0];r.cou=[0,0];r.double=false;r.draw=null;newRound(r);
+    r.msg='Nouvelles équipes ! '+r.msg;send(r);tick(r);
+  },900*(seq.length+1)+2500);
+}
 // ---------- Actions ----------
 function act(r,me,m){
   const n=r.players.length,name=r.players[me].name;
@@ -113,6 +136,8 @@ function act(r,me,m){
     if(r.trick.length==n){r.lock=true;send(r);setTimeout(()=>endTrick(r),1800);return}
     r.turn=(me+1)%n;r.msg='';
   }
+  else if(m.t=='revenge'&&r.phase=='over'){r.score=[0,0];r.cou=[0,0];r.double=false;r.dealer=(r.dealer+1)%n;newRound(r)}
+  else if(m.t=='aces'&&r.phase=='over'&&isHost(r,me)){startDraw(r);return}
   else if(m.t=='next'&&(r.phase=='roundEnd'||r.phase=='over')){
     if(r.phase=='over'){r.score=[0,0];r.cou=[0,0];r.double=false}
     r.dealer=(r.dealer+1)%n;newRound(r);
@@ -134,7 +159,7 @@ function enter(ws,r){
 }
 function drop(ws){ // le joueur quitte la table
   const r=ws.room,p=ws.p;if(!r)return;ws.room=null;ws.p=null;
-  if(r.phase=='lobby'){r.players.splice(r.players.indexOf(p),1);if(!r.players.some(x=>!x.ai))delete R[r.code];else send(r)}
+  if(r.phase=='lobby'){r.players.splice(r.players.indexOf(p),1);{const h=r.players.find(x=>!x.ai);if(h&&p.token==r.host)r.host=h.token}if(!r.players.some(x=>!x.ai))delete R[r.code];else send(r)}
   else{p.ws=null;p.left=true;if(!alive(r))r.dead=Date.now();send(r)}
 }
 wss.on('connection',ws=>{
@@ -153,7 +178,7 @@ wss.on('connection',ws=>{
     if(!ws.name)return;
     if(m.t=='create'&&!ws.room){
       let code;do{code=Math.random().toString(36).slice(2,6).toUpperCase()}while(R[code]);
-      R[code]={code,players:[],size:4,aiN:0,phase:'lobby',score:[0,0],cou:[0,0],double:false,dealer:0,chat:[]};
+      R[code]={code,host:ws.token,players:[],size:4,aiN:0,phase:'lobby',score:[0,0],cou:[0,0],double:false,dealer:0,chat:[]};
       enter(ws,R[code]);return;
     }
     if(m.t=='join'&&!ws.room){if(R[m.room])enter(ws,R[m.room]);return}

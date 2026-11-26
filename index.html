@@ -29,6 +29,7 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 .c.r{color:#d11}.c.h{cursor:pointer}.c.h:hover{transform:translateY(-14px)}.c.dim{opacity:.45}
 @keyframes deal{from{transform:translateY(-200px) scale(.5) rotate(-25deg);opacity:0}}
 .c.deal{animation:deal .5s ease-out backwards}
+.dst{position:absolute;transform:translate(-50%,-50%);display:flex}.dst .c{margin:0 -16px 0 0}.dst .c:last-child{margin-right:0}.c.ace{outline:3px solid #f5b82e}
 .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
 .tcp,.fxc{position:absolute;transform:translate(-50%,-50%)}
 @keyframes fly{from{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.7) rotate(-14deg);opacity:.2}}
@@ -57,7 +58,7 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const tok=localStorage.tok||(localStorage.tok=Math.random().toString(36).slice(2)+Date.now());
 $('#name').value=localStorage.name||'';
-let ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
+let seenD=new Set(),ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
 const tx=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
 function join(){const name=$('#name').value.trim();if(!name)return;localStorage.name=name;logged=true;$('#login').style.display='none';connect()}
 function connect(){
@@ -68,7 +69,7 @@ function connect(){
     if(d.rtc)return rtc(d.rtc);
     if(d.list)list=d.list;
     if(d.left){S=null;prev=null;stopCam()}
-    if(d.phase){prev=S;S=d}
+    if(d.phase){prev=S;S=d;if(prev&&prev.names.some((x,i)=>S.names[i]!==x))resetPeers()}
     update()};
   ws.onclose=()=>logged&&setTimeout(connect,2000);
 }
@@ -109,6 +110,7 @@ async function rtc({from,d}){
     }else if(d.c)await p.addIceCandidate(d.c);
   }catch(e){}
 }
+function resetPeers(){Object.values(pcs).forEach(p=>p.close());pcs={};vids={};vel={};if(local)S.names.forEach((_,j)=>{if(j!=S.me&&!S.ai[j])attach(pc(j))})}
 function stopCam(){
   if(local)local.getTracks().forEach(t=>t.stop());local=null;
   Object.keys(pcs).forEach(j=>{tx({t:'rtc',to:+j,d:{bye:1}});pcs[j].close()});pcs={};vids={};vel={};$('#bc').textContent='📷 Caméra';
@@ -159,21 +161,24 @@ function draw(){
   for(let k=0;k<n;k++){const i=(me+k)%n,p=pos(k,46,45);
     if(i>=N){seats+=`<div class="seat" style="${p}"><div class="av empty">?</div>${me==0?btn('+ IA',{t:'addai'}):'<small>libre</small>'}</div>`;continue}
     const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i));
-    seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
+    seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}${S.phase=='draw'&&S.draw.team.includes(i)?' <b class="tk">ÉQUIPE BLEUE</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
   let mid='';
   if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n?btn('Lancer la partie',{t:'start'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:'<p>En attente du créateur…</p>');
   const tr=S.trick.map(t=>{const k=(t.p-me+n)%n,isNew=!seenT.has(t.c);seenT.add(t.c);
     return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
   const kd=(S.dealer-me+n)%n;
   const tz=(S.turned&&!S.tp&&(S.phase=='bid'||S.phase=='play'))?`<div class="tcp tz" style="${pos(kd,30,28)}">${card(S.turned)}<span class="tzl">Carte de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
-  const lb=S.last&&!lobby?`<div id="lastb">Dernier pli · ${E(S.names[S.last.w])}<br>${S.last.t.map(t=>card(t.c,0,0,'mini')).join('')}</div>`:'';
-  $('#fi').innerHTML=seats+`<div class="mid">${mid}</div>`+tz+tr+lb;
+  let ds='';
+  if(S.phase=='draw'){const by={};S.draw.cards.forEach((s,i)=>{(by[s.p]=by[s.p]||[]).push([s.c,i])});
+    ds=Object.keys(by).map(j=>`<div class="dst" style="${pos((j-me+n)%n,25,23)}">${by[j].map(([c,i])=>{const nw=!seenD.has(i);seenD.add(i);return card(c,0,0,(nw?'deal ':'')+(c[0]=='A'?'ace':''))}).join('')}</div>`).join('')}else seenD.clear();
+  const lb=S.last&&!lobby&&S.phase!='draw'?`<div id="lastb">Dernier pli · ${E(S.names[S.last.w])}<br>${S.last.t.map(t=>card(t.c,0,0,'mini')).join('')}</div>`:'';
+  $('#fi').innerHTML=seats+`<div class="mid">${mid}</div>`+tz+tr+ds+lb;
   $('#msg').textContent=lobby?'':(S.msg||'');
   let ctl='';
   if(S.phase=='cut'&&me==S.cutter)ctl=btn('Ne pas couper',{t:'cut',n:0})+btn('Retourner la 1re carte',{t:'flip'})+`<input id="cn" type="number" min="1" max="23" value="12" style="width:70px">`+btn('Couper',{t:'cut',n:'cn'});
   if(S.phase=='bid'&&me==S.bidder)ctl=btn('Je vais',{t:'bid',go:1})+btn('Je passe',{t:'bid',go:0});
   if(S.phase=='roundEnd')ctl=`Points : bleus ${S.pts[0]} – oranges ${S.pts[1]} `+btn('Manche suivante',{t:'next'});
-  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7?'bleue':'orange'} ! `+btn('Rejouer',{t:'next'});
+  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7?'bleue':'orange'} ! `+btn('Revanche',{t:'revenge'})+(S.host?btn('Tirer aux as',{t:'aces'}):'');
   $('#ctl').innerHTML=ctl;
   const myTurn=S.phase=='play'&&S.turn==me&&S.trick.length<n;
   const ls=S.trick.length?S.trick[0].c.slice(-1):null,hasL=ls&&S.hand.some(c=>c.slice(-1)==ls);
