@@ -50,6 +50,7 @@ function send(r){
     me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:p.hand,blind:r.phase=='bid'&&i==r.dealer,
     taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
     score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat}))});
+  pushLists();
 }
 // ---------- IA ----------
 function aiMove(r,i){
@@ -119,24 +120,49 @@ function act(r,me,m){
   else return;
   send(r);tick(r);
 }
+const alive=r=>r.players.some(p=>p.ws);
+const listFor=ws=>Object.values(R).filter(r=>alive(r)||r.players.some(p=>p.token&&p.token==ws.token)).map(r=>({code:r.code,names:r.players.map(p=>p.name),ai:r.players.map(p=>!!p.ai),size:r.size,phase:r.phase,score:r.score,
+  open:r.phase=='lobby'&&r.players.length<r.size,mine:r.players.some(p=>p.token&&p.token==ws.token)}));
+function pushLists(){wss.clients.forEach(w=>{if(w.name&&!w.room&&w.readyState==1)w.send(JSON.stringify({list:listFor(w)}))})}
+function enter(ws,r){
+  let p=r.players.find(x=>x.token&&x.token==ws.token);
+  if(!p){
+    if(r.phase!='lobby'||r.players.length>=r.size){ws.send(JSON.stringify({err:'Table pleine ou partie déjà commencée'}));return false}
+    p={token:ws.token,name:ws.name,hand:[]};r.players.push(p);
+  }
+  p.left=false;p.ws=ws;ws.room=r;ws.p=p;r.dead=0;send(r);return true;
+}
+function drop(ws){ // le joueur quitte la table
+  const r=ws.room,p=ws.p;if(!r)return;ws.room=null;ws.p=null;
+  if(r.phase=='lobby'){r.players.splice(r.players.indexOf(p),1);if(!r.players.some(x=>!x.ai))delete R[r.code];else send(r)}
+  else{p.ws=null;p.left=true;if(!alive(r))r.dead=Date.now();send(r)}
+}
 wss.on('connection',ws=>{
-  ws.on('close',()=>{if(ws.p&&ws.p.ws===ws)ws.p.ws=null});
+  ws.on('close',()=>{
+    const r=ws.room;if(!r)return;
+    if(r.phase=='lobby')drop(ws);else{if(ws.p&&ws.p.ws===ws)ws.p.ws=null;if(!alive(r))r.dead=Date.now();pushLists()}
+  });
   ws.on('message',d=>{
     let m;try{m=JSON.parse(d)}catch{return}
-    if(m.t=='join'){
-      if(!m.token)return;
-      const code=String(m.room||'').toUpperCase().slice(0,8)||Math.random().toString(36).slice(2,6).toUpperCase();
-      const r=R[code]||(R[code]={code,players:[],size:4,aiN:0,phase:'lobby',score:[0,0],cou:[0,0],double:false,dealer:0,chat:[]});
-      let p=r.players.find(x=>x.token==m.token);
-      if(!p){
-        if(r.phase!='lobby'||r.players.length>=r.size)return ws.send(JSON.stringify({err:'Salle pleine ou partie déjà commencée'}));
-        p={token:m.token,name:String(m.name||'Joueur').slice(0,16),hand:[]};r.players.push(p);
-      }
-      p.ws=ws;ws.room=r;ws.p=p;return send(r);
+    if(m.t=='hello'){
+      if(!m.token)return;ws.token=String(m.token);ws.name=String(m.name||'Joueur').slice(0,16);
+      const r=Object.values(R).find(r=>r.players.some(p=>p.token==ws.token&&!p.left));
+      if(r&&enter(ws,r))return;
+      return ws.send(JSON.stringify({list:listFor(ws)}));
     }
+    if(!ws.name)return;
+    if(m.t=='create'&&!ws.room){
+      let code;do{code=Math.random().toString(36).slice(2,6).toUpperCase()}while(R[code]);
+      R[code]={code,players:[],size:4,aiN:0,phase:'lobby',score:[0,0],cou:[0,0],double:false,dealer:0,chat:[]};
+      enter(ws,R[code]);return;
+    }
+    if(m.t=='join'&&!ws.room){if(R[m.room])enter(ws,R[m.room]);return}
     const r=ws.room;if(!r)return;
+    if(m.t=='leave'){drop(ws);ws.send(JSON.stringify({left:1,list:listFor(ws)}));pushLists();return}
+    if(m.t=='rtc'){const q=r.players[m.to];if(q&&q.ws)q.ws.send(JSON.stringify({rtc:{from:r.players.indexOf(ws.p),d:m.d}}));return}
     if(m.t=='chat'){r.chat.push({n:ws.p.name,x:String(m.x).slice(0,200)});r.chat=r.chat.slice(-50);return send(r)}
     act(r,r.players.indexOf(ws.p),m);
   });
 });
+setInterval(()=>{for(const c in R){const r=R[c];if(!alive(r)&&r.dead&&Date.now()-r.dead>30*60000)delete R[c]}},60000);
 srv.listen(process.env.PORT||3000,()=>console.log('Couillon en ligne prêt'));
