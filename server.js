@@ -1,0 +1,142 @@
+const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServer}=require('ws');
+const srv=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(fs.readFileSync(path.join(__dirname,'index.html')))});
+const wss=new WebSocketServer({server:srv});
+const TN=['bleue','orange'],R={},RK=['9','10','J','Q','K','A'],PT={A:4,K:3,Q:2,J:1},SU=['♠','♥','♦','♣'];
+const team=i=>i%2,rk=c=>RK.indexOf(c.slice(0,-1)),su=c=>c.slice(-1),pt=c=>PT[c.slice(0,-1)]||0;
+const sortH=h=>h.sort((a,b)=>SU.indexOf(su(a))-SU.indexOf(su(b))||rk(b)-rk(a));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+function newRound(r){
+  const n=r.players.length;
+  r.deck=shuffle(SU.flatMap(s=>RK.map(k=>k+s)));
+  Object.assign(r,{phase:'cut',trump:null,trick:[],tt:[0,0],pts:[0,0],turnNo:1,turned:null,lock:false,bidder:null,turn:null,taker:null,last:null,tp:false,says:{}});
+  r.players.forEach(p=>p.hand=[]);
+  r.msg=r.players[(r.dealer+n-1)%n].name+' peut couper le jeu.';
+}
+function deal(r,cut,pre=''){
+  const n=r.players.length;
+  r.deck=r.deck.slice(cut).concat(r.deck.slice(0,cut));
+  r.deck.forEach((c,j)=>r.players[(r.dealer+1+j)%n].hand.push(c));
+  r.cands=[...r.players[r.dealer].hand].reverse();
+  r.says={};r.turned=r.cands[0];r.turnNo=1;r.players.forEach(p=>sortH(p.hand));
+  r.phase='bid';r.bidder=(r.dealer+1)%n;r.passes=0;
+  r.msg=pre+' Carte retournée du donneur ('+r.players[r.dealer].name+') : '+r.turned+'. '+r.players[r.bidder].name+' : « je vais » ou « je passe » ?';
+}
+function winner(r){
+  const ls=su(r.trick[0].c),v=c=>(su(c)==r.trump?100:su(c)==ls?0:-100)+rk(c);let b=null;
+  r.trick.forEach(t=>{if(!b||v(t.c)>v(b.c))b=t});return b.p;
+}
+function endTrick(r){
+  const w=winner(r),t=team(w);
+  r.pts[t]+=r.trick.reduce((s,x)=>s+pt(x.c),0);r.tt[t]++;
+  r.last={t:r.trick.slice(),w};r.trick=[];r.turn=w;r.lock=false;r.msg=r.players[w].name+' remporte le pli.';
+  if(!r.players[0].hand.length){
+    const tk=team(r.taker),mine=r.pts[tk],mult=r.double?2:1;let win=-1;
+    r.double=false;
+    if(mine>20)win=tk;
+    else if(mine==20){r.cou[tk]++;r.double=true;r.msg='20-20 ! Couille pour l\'équipe '+TN[tk]+', pas de points, la prochaine manche sera doublée.'}
+    else{r.cou[tk]++;win=1-tk}
+    if(win>=0){
+      const g=(Math.min(r.turnNo,2)+(r.tt[1-win]==0?1:0))*mult;r.score[win]+=g;
+      r.msg=(win==tk?'L\'équipe '+TN[win]+' réussit son coup':'Couille pour l\'équipe '+TN[tk]+' !')+' ('+r.pts[tk]+' pts) : équipe '+TN[win]+' marque '+g+' point(s)'+(mult>1?' (doublé)':'')+'.';
+    }
+    r.phase=r.score[0]>=7||r.score[1]>=7?'over':'roundEnd';
+  }
+  send(r);tick(r);
+}
+function send(r){
+  const n=r.players.length;
+  r.players.forEach((p,i)=>{if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify({
+    me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:p.hand,blind:r.phase=='bid'&&i==r.dealer,
+    taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
+    score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat}))});
+}
+// ---------- IA ----------
+function aiMove(r,i){
+  const h=r.players[i].hand,n=r.players.length;
+  if(r.phase=='cut')return{t:'cut',n:Math.floor(Math.random()*4)*3};
+  if(r.phase=='bid'){
+    if(i==r.dealer)return{t:'bid',go:pt(r.turned)>=3||Math.random()<0.25};
+    const s=su(r.turned),m=h.filter(c=>su(c)==s),str=m.length*2+m.reduce((x,c)=>x+pt(c),0);
+    return{t:'bid',go:str>=(r.turnNo==1?9:r.turnNo==2?7:5)*h.length/6};
+  }
+  const ls=r.trick.length?su(r.trick[0].c):null;
+  let L=h;if(ls&&h.some(c=>su(c)==ls))L=h.filter(c=>su(c)==ls||su(c)==r.trump);
+  const v=c=>(su(c)==r.trump?100:su(c)==ls?0:-100)+rk(c);
+  const low=a=>a.slice().sort((x,y)=>(su(x)==r.trump)-(su(y)==r.trump)||pt(x)-pt(y)||rk(x)-rk(y))[0];
+  if(!r.trick.length){const nt=h.filter(c=>su(c)!=r.trump),a=nt.length?nt:h;return{t:'play',c:a.slice().sort((x,y)=>rk(y)-rk(x))[0]}}
+  let best=r.trick[0];r.trick.forEach(t=>{if(v(t.c)>v(best.c))best=t});
+  if(team(best.p)==team(i)){
+    if(r.trick.length==n-1){const nt=L.filter(c=>su(c)!=r.trump).sort((x,y)=>pt(y)-pt(x));if(nt.length)return{t:'play',c:nt[0]}}
+    return{t:'play',c:low(L)};
+  }
+  const win=L.filter(c=>v(c)>v(best.c));
+  return{t:'play',c:low(win.length?win:L)};
+}
+function tick(r){
+  if(r.busy||r.phase=='lobby')return;
+  const n=r.players.length;let who=-1;
+  if(r.phase=='cut')who=(r.dealer+n-1)%n;else if(r.phase=='bid')who=r.bidder;else if(r.phase=='play'&&!r.lock)who=r.turn;
+  if(who<0||!r.players[who].ai)return;
+  r.busy=true;
+  setTimeout(()=>{r.busy=false;if(r.phase!='lobby')act(r,who,aiMove(r,who))},r.phase=='bid'?3000:1000);
+}
+// ---------- Actions ----------
+function act(r,me,m){
+  const n=r.players.length,name=r.players[me].name;
+  if(r.phase=='lobby'){
+    if(me!=0)return;
+    if(m.t=='size'&&(m.n==4||m.n==6)&&n<=m.n)r.size=m.n;
+    else if(m.t=='addai'&&n<r.size)r.players.push({ai:1,name:'IA '+(++r.aiN),hand:[]});
+    else if(m.t=='rm'&&r.players[m.i]&&r.players[m.i].ai)r.players.splice(m.i,1);
+    else if(m.t=='start'&&n==r.size)newRound(r);
+  }
+  else if(m.t=='cut'&&r.phase=='cut'&&me==(r.dealer+n-1)%n){
+    const k=Math.max(0,Math.min(23,+m.n||0));deal(r,k,k?name+' coupe.':name+' ne coupe pas.');
+  }
+  else if(m.t=='flip'&&r.phase=='cut'&&me==(r.dealer+n-1)%n)deal(r,0,name+' retourne la 1re carte du paquet.');
+  else if(m.t=='bid'&&r.phase=='bid'&&me==r.bidder){
+    if(m.go){r.says={[me]:'Je vais !'};r.trump=su(r.turned);r.taker=me;r.phase='play';r.turn=(r.dealer+1)%n;r.msg=name+' va ! Atout : '+r.trump+'. '+r.players[r.turn].name+' entame.'}
+    else{
+      r.bidder=(r.bidder+1)%n;r.passes++;r.msg=name+' passe.';r.says[me]='Je passe';
+      if(r.passes==n){
+        if(r.turnNo>=r.cands.length){r.dealer=(r.dealer+1)%n;newRound(r);r.msg='Tout le monde a passé : nouvelle donne. '+r.msg}
+        else{r.says={};r.turnNo++;r.turned=r.cands[r.turnNo-1];r.passes=0;r.bidder=(r.dealer+1)%n;r.msg='Tout le monde passe : nouvelle carte retournée du donneur ('+r.turned+').'}
+      }
+    }
+  }
+  else if(m.t=='play'&&r.phase=='play'&&me==r.turn&&!r.lock){
+    const p=r.players[me],c=m.c;if(!p.hand.includes(c))return;
+    if(r.trick.length){const ls=su(r.trick[0].c);if(p.hand.some(x=>su(x)==ls)&&su(c)!=ls&&su(c)!=r.trump)return}
+    p.hand.splice(p.hand.indexOf(c),1);if(c==r.turned)r.tp=true;r.says={};r.trick.push({p:me,c});
+    if(r.trick.length==n){r.lock=true;send(r);setTimeout(()=>endTrick(r),1800);return}
+    r.turn=(me+1)%n;r.msg='';
+  }
+  else if(m.t=='next'&&(r.phase=='roundEnd'||r.phase=='over')){
+    if(r.phase=='over'){r.score=[0,0];r.cou=[0,0];r.double=false}
+    r.dealer=(r.dealer+1)%n;newRound(r);
+  }
+  else return;
+  send(r);tick(r);
+}
+wss.on('connection',ws=>{
+  ws.on('close',()=>{if(ws.p&&ws.p.ws===ws)ws.p.ws=null});
+  ws.on('message',d=>{
+    let m;try{m=JSON.parse(d)}catch{return}
+    if(m.t=='join'){
+      if(!m.token)return;
+      const code=String(m.room||'').toUpperCase().slice(0,8)||Math.random().toString(36).slice(2,6).toUpperCase();
+      const r=R[code]||(R[code]={code,players:[],size:4,aiN:0,phase:'lobby',score:[0,0],cou:[0,0],double:false,dealer:0,chat:[]});
+      let p=r.players.find(x=>x.token==m.token);
+      if(!p){
+        if(r.phase!='lobby'||r.players.length>=r.size)return ws.send(JSON.stringify({err:'Salle pleine ou partie déjà commencée'}));
+        p={token:m.token,name:String(m.name||'Joueur').slice(0,16),hand:[]};r.players.push(p);
+      }
+      p.ws=ws;ws.room=r;ws.p=p;return send(r);
+    }
+    const r=ws.room;if(!r)return;
+    if(m.t=='chat'){r.chat.push({n:ws.p.name,x:String(m.x).slice(0,200)});r.chat=r.chat.slice(-50);return send(r)}
+    act(r,r.players.indexOf(ws.p),m);
+  });
+});
+srv.listen(process.env.PORT||3000,()=>console.log('Couillon en ligne prêt'));

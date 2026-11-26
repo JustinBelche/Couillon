@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Couillon en ligne</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0f1626;color:#fff}
+header{background:#18233d;padding:6px 16px;display:flex;justify-content:space-between;align-items:center;height:68px;border-bottom:2px solid #f5b82e}
+.sb{display:flex;gap:10px;align-items:center}.badge{background:#f5b82e;color:#222;border-radius:12px;padding:3px 10px;font-weight:700;font-size:13px}
+.tally{background:#0f1626;border-radius:8px;padding:2px 10px}.trow{display:flex;align-items:center;gap:10px;height:27px}.trow+.trow{border-top:2px solid #fff}
+.tn{width:56px;font-size:12px;font-weight:700;border-radius:6px;text-align:center;padding:1px 0}.bars{display:flex;gap:6px;align-items:center;min-width:90px;height:24px}
+.bar{display:block;width:3px;height:20px;background:#fff;border-radius:2px;transform:rotate(4deg)}
+.cou{display:block;width:16px;height:20px;border:2px solid #fff;background:repeating-linear-gradient(35deg,#fff 0 2px,transparent 2px 6px)}
+#app{display:flex;gap:12px;padding:12px;height:calc(100vh - 68px)}
+#table{flex:1;display:flex;flex-direction:column;min-width:0}
+#felt{flex:1;position:relative;margin:18px 30px 6px;background:radial-gradient(ellipse,#2a9560,#176b43);border:10px solid #5a3a1e;border-radius:50%/44%;min-height:300px}
+#fi,#fx{position:absolute;inset:0}#fx{pointer-events:none}
+#side{width:270px;background:#18233d;border-radius:14px;display:flex;flex-direction:column;padding:10px}
+#log{flex:1;overflow:auto;font-size:14px}#log p{margin:4px 0}
+input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{background:#f5b82e;color:#222;font-weight:600;cursor:pointer;transition:transform .1s}button:hover{transform:scale(1.05)}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:4px}
+.seat{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:13px;min-width:90px}
+.av{width:46px;height:46px;border-radius:50%;margin:0 auto 2px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;border:3px solid #fff4;transition:box-shadow .3s,border-color .3s}
+.t0{background:#2f7fd1}.t1{background:#e07b2d}.empty{background:#0004}.act .av{border-color:#f5b82e;box-shadow:0 0 14px #f5b82e}
+.nm{background:#0007;border-radius:10px;padding:2px 8px}.d{color:#f5b82e}.tk{background:#f5b82e;color:#222;border-radius:6px;padding:0 5px;font-size:11px}
+.say{position:absolute;top:-34px;left:50%;transform:translateX(-50%);background:#fff;color:#111;border-radius:10px;padding:2px 10px;white-space:nowrap;font-weight:700;animation:pop .25s}
+@keyframes pop{from{transform:translateX(-50%) scale(.3);opacity:0}}
+.c{display:inline-block;width:52px;height:76px;background:#fff;color:#111;border-radius:8px;text-align:center;font-weight:700;font-size:20px;padding-top:11px;margin:2px;box-shadow:0 2px 5px #0006;vertical-align:top;transition:transform .15s,opacity .2s}
+.c.back{background:repeating-linear-gradient(45deg,#2f4f9a 0 6px,#264080 6px 12px);border:3px solid #fff}.c.r{color:#d11}.c.h{cursor:pointer}.c.h:hover{transform:translateY(-14px)}.c.dim{opacity:.45}
+@keyframes deal{from{transform:translateY(-200px) scale(.5) rotate(-25deg);opacity:0}}
+.c.deal{animation:deal .5s ease-out backwards}
+.mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+.tcp,.fxc{position:absolute;transform:translate(-50%,-50%)}
+@keyframes fly{from{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.7) rotate(-14deg);opacity:.2}}
+.tcp.new{animation:fly .45s cubic-bezier(.2,.8,.3,1)}
+@keyframes collect{to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.5) rotate(10deg);opacity:0}}
+.fxc{animation:collect .6s ease-in forwards}
+.tz{outline:3px solid #f5b82e;border-radius:10px}.tzl{position:absolute;left:50%;top:100%;transform:translateX(-50%);font-size:11px;white-space:nowrap}
+#lastb{position:absolute;left:8%;bottom:8%}
+#lastp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b1220f2;border-radius:12px;padding:12px;text-align:center;z-index:5}
+.msg{text-align:center;min-height:24px;font-size:15px;margin:4px}
+#login{position:fixed;inset:0;background:#0f1626f2;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:9}
+@media(max-width:800px){#app{flex-direction:column;height:auto}#side{width:100%;height:240px}#felt{margin:10px 24px;min-height:340px}}
+</style></head><body>
+<header><b>🂡 Couillon en ligne</b><div id="sc"></div></header>
+<div id="login"><h2>Couillon</h2><input id="name" placeholder="Votre pseudo"><input id="room" placeholder="Code de salle (vide = nouvelle salle)"><button onclick="join()">Entrer</button></div>
+<div id="app"><div id="table"><div id="felt"><div id="fi"></div><div id="fx"></div></div><div class="msg" id="msg"></div><div class="row" id="ctl"></div><div class="row" id="hand"></div></div>
+<div id="side"><div id="log"></div><input id="ci" placeholder="Message…"></div></div>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tok=localStorage.tok||(localStorage.tok=Math.random().toString(36).slice(2)+Date.now());
+$('#name').value=localStorage.name||'';$('#room').value=location.hash.slice(1);
+let ws,S,prev=null,room='',showLast=false,seenT=new Set();
+const TN=['bleue','orange'];
+const tx=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
+function join(){
+  const name=$('#name').value.trim();if(!name)return;localStorage.name=name;room=room||$('#room').value.trim();
+  ws=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=()=>tx({t:'join',name,room,token:tok});
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.err)return alert(d.err);prev=S;S=d;room=d.code;$('#login').style.display='none';draw()};
+  ws.onclose=()=>S&&setTimeout(join,2000);
+}
+document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const o=JSON.parse(b.dataset.a);
+  if(o.t=='last'){showLast=!showLast;return draw()}if(o.n==='cn')o.n=+$('#cn').value;tx(o)};
+$('#ci').onkeydown=e=>{if(e.key=='Enter'&&e.target.value.trim()){tx({t:'chat',x:e.target.value});e.target.value=''}};
+const card=(c,h,dim,cls='',st='')=>`<div class="c ${'♥♦'.includes(c.slice(-1))?'r':''} ${h?'h':''} ${dim?'dim':''} ${cls}" style="${st}" ${h?`data-a='{"t":"play","c":"${c}"}'`:''}>${c.slice(0,-1)}<br>${c.slice(-1)}</div>`;
+const btn=(l,o)=>`<button data-a='${JSON.stringify(o)}'>${l}</button>`;
+// tri : ♥ ♣ ♦ ♠, grandes à gauche ; si une couleur manque, on alterne rouge/noir
+const BASE=['♥','♣','♦','♠'],RED=s=>s=='♥'||s=='♦',RO=['A','K','Q','J','10','9'];
+const perms=a=>a.length<2?[a]:a.flatMap((x,i)=>perms([...a.slice(0,i),...a.slice(i+1)]).map(p=>[x,...p]));
+function sortHand(h){
+  const ss=BASE.filter(s=>h.some(c=>c.slice(-1)==s));let best=[],bs=1e9;
+  perms(ss).forEach(p=>{let sc=0;for(let i=1;i<p.length;i++)if(RED(p[i])==RED(p[i-1]))sc+=100;
+    for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(BASE.indexOf(p[i])>BASE.indexOf(p[j]))sc++;
+    if(sc<bs){bs=sc;best=p}});
+  return best.flatMap(s=>h.filter(c=>c.slice(-1)==s).sort((a,b)=>RO.indexOf(a.slice(0,-1))-RO.indexOf(b.slice(0,-1))));
+}
+function draw(){
+  const n=S.size,me=S.me,N=S.names.length,tm=i=>i%2,lobby=S.phase=='lobby';
+  $('#log').innerHTML=S.chat.map(m=>`<p><b>${E(m.n)}</b> ${E(m.x)}</p>`).join('');$('#log').scrollTop=1e9;
+  const ang=k=>(90+k*360/n)*Math.PI/180;
+  const pos=(k,rx,ry)=>`left:${50+rx*Math.cos(ang(k))}%;top:${50+ry*Math.sin(ang(k))}%`;
+  const W=$('#fi').offsetWidth,H=$('#fi').offsetHeight;
+  const tally=t=>`<div class="trow"><span class="tn t${t}">${t?'Orange':'Bleue'}</span><span class="bars">${'<i class="bar"></i>'.repeat(S.score[t])}${'<i class="cou"></i>'.repeat(S.cou[t])}</span></div>`;
+  $('#sc').innerHTML=lobby?'':`<div class="sb">${S.dbl?'<span class="badge">Points ×2</span>':''}${S.trump?`<span class="badge">Atout ${S.trump}</span>`:''}${S.taker!=null&&S.phase=='play'?`<span class="badge">${E(S.names[S.taker])} a pris</span>`:''}<div class="tally">${tally(0)}${tally(1)}</div></div>`;
+  // animation : ramassage du pli
+  if(prev&&prev.trick.length&&!S.trick.length&&S.last&&!lobby){
+    const aw=ang((S.last.w-me+n)%n);
+    prev.trick.forEach(t=>{const ap=ang((t.p-me+n)%n);
+      const d=document.createElement('div');d.className='fxc';
+      d.style.cssText=`left:${50+15*Math.cos(ap)}%;top:${50+14*Math.sin(ap)}%;--dx:${W*(46*Math.cos(aw)-15*Math.cos(ap))/100}px;--dy:${H*(45*Math.sin(aw)-14*Math.sin(ap))/100}px`;
+      d.innerHTML=card(t.c);$('#fx').appendChild(d);setTimeout(()=>d.remove(),700)});
+  }
+  if(!S.trick.length)seenT.clear();
+  let seats='';
+  for(let k=0;k<n;k++){const i=(me+k)%n,p=pos(k,46,45);
+    if(i>=N){seats+=`<div class="seat" style="${p}"><div class="av empty">?</div>${me==0?btn('+ IA',{t:'addai'}):'<small>libre</small>'}</div>`;continue}
+    const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i));
+    seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}">${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
+  let mid='';
+  if(lobby)mid=`<h3>Salle ${S.code}</h3><p>Partagez ce code avec vos amis</p>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n?btn('Lancer la partie',{t:'start'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:'<p>En attente du créateur…</p>');
+  const tr=S.trick.map(t=>{const k=(t.p-me+n)%n,isNew=!seenT.has(t.c);seenT.add(t.c);
+    return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
+  const kd=(S.dealer-me+n)%n;
+  const tz=(S.turned&&!S.tp&&(S.phase=='bid'||S.phase=='play'))?`<div class="tcp tz" style="${pos(kd,30,28)}">${card(S.turned)}<span class="tzl">Carte de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
+  const lp=showLast&&S.last?`<div id="lastp"><b>Dernier pli</b> — remporté par ${E(S.names[S.last.w])}<br>${S.last.t.map(t=>`<div style="display:inline-block">${card(t.c)}<br><small>${E(S.names[t.p])}</small></div>`).join('')}<br>${btn('Fermer',{t:'last'})}</div>`:'';
+  $('#fi').innerHTML=seats+`<div class="mid">${mid}</div>`+tz+tr+(S.last&&!lobby?`<div id="lastb">${btn('Dernier pli',{t:'last'})}</div>`:'')+lp;
+  $('#msg').textContent=lobby?'':(S.msg||'');
+  const my=tm(me);let ctl='';
+  if(S.phase=='cut'&&me==S.cutter)ctl=btn('Ne pas couper',{t:'cut',n:0})+btn('Retourner la 1re carte',{t:'flip'})+`<input id="cn" type="number" min="1" max="23" value="12" style="width:70px">`+btn('Couper',{t:'cut',n:'cn'});
+  if(S.phase=='bid'&&me==S.bidder)ctl=btn('Je vais',{t:'bid',go:1})+btn('Je passe',{t:'bid',go:0});
+  if(S.phase=='roundEnd')ctl=`Points : bleus ${S.pts[0]} – oranges ${S.pts[1]} `+btn('Manche suivante',{t:'next'});
+  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7?'bleue':'orange'} ! `+btn('Rejouer',{t:'next'});
+  $('#ctl').innerHTML=ctl;
+  const myTurn=S.phase=='play'&&S.turn==me&&S.trick.length<n;
+  const ls=S.trick.length?S.trick[0].c.slice(-1):null,hasL=ls&&S.hand.some(c=>c.slice(-1)==ls);
+  const ok=c=>myTurn&&(!hasL||c.slice(-1)==ls||c.slice(-1)==S.trump);
+  const fresh=prev&&prev.hand.length==0&&S.hand.length>0;
+  $('#hand').innerHTML=S.blind
+    ?`<div style="width:100%;text-align:center;font-size:13px">Vous êtes le donneur : vous ne voyez pas votre jeu tant que quelqu'un n'est pas allé.</div>`+Array.from({length:S.counts[me]},(_,i)=>`<div class="c back ${prev&&prev.phase=='cut'?'deal':''}" style="animation-delay:${i*70}ms"></div>`).join('')
+    :sortHand(S.hand).map((c,i)=>card(c,ok(c),myTurn&&!ok(c),fresh?'deal':'',fresh?`animation-delay:${i*70}ms`:'')).join('');
+}
+</script></body></html>
