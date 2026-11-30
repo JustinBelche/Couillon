@@ -40,7 +40,7 @@ function endTrick(r){
       const g=(Math.min(r.turnNo,2)+(r.tt[1-win]==0?1:0))*mult;r.score[win]+=g;
       r.msg=(win==tk?'L\'équipe '+TN[win]+' réussit son coup':'Couille pour l\'équipe '+TN[tk]+' !')+' ('+r.pts[tk]+' pts) : équipe '+TN[win]+' marque '+g+' point(s)'+(mult>1?' (doublé)':'')+'.';
     }
-    r.phase=r.score[0]>=7||r.score[1]>=7?'over':'roundEnd';
+    r.phase=r.score[0]>=7+r.cou[0]||r.score[1]>=7+r.cou[1]?'over':'roundEnd';
   }
   send(r);tick(r);
 }
@@ -113,6 +113,7 @@ function act(r,me,m){
     if(m.t=='size'&&(m.n==4||m.n==6)&&n<=m.n)r.size=m.n;
     else if(m.t=='addai'&&n<r.size)r.players.push({ai:1,name:'IA '+(++r.aiN),hand:[]});
     else if(m.t=='rm'&&r.players[m.i]&&r.players[m.i].ai)r.players.splice(m.i,1);
+    else if(m.t=='aces'&&n==r.size){startDraw(r);return}
     else if(m.t=='start'&&n==r.size)newRound(r);
   }
   else if(m.t=='cut'&&r.phase=='cut'&&me==(r.dealer+n-1)%n){
@@ -189,5 +190,5 @@ wss.on('connection',ws=>{
     act(r,r.players.indexOf(ws.p),m);
   });
 });
-setInterval(()=>{for(const c in R){const r=R[c];if(!alive(r)&&r.dead&&Date.now()-r.dead>30*60000)delete R[c]}},60000);
+setInterval(()=>{for(const c in R){const r=R[c];if(!alive(r)&&r.dead&&Date.now()-r.dead>5*60000)delete R[c]}},60000);
 srv.listen(process.env.PORT||3000,()=>console.log('Couillon en ligne prêt'));

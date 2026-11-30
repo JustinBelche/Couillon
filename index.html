@@ -6,7 +6,7 @@ header{background:#18233d;padding:6px 16px;display:flex;justify-content:space-be
 .tally{background:#0f1626;border-radius:8px;padding:2px 12px}.trow{display:flex;align-items:center;gap:12px;height:38px}.trow+.trow{border-top:3px solid #fff}
 .tn{width:60px;font-size:13px;font-weight:700;border-radius:6px;text-align:center;padding:2px 0}.bars{display:flex;gap:11px;align-items:center;height:34px}
 .bar{display:block;position:relative;width:4px;height:30px;background:#fff;border-radius:2px;transform:rotate(4deg)}
-.bar.x{opacity:.55}.bar.x::after{content:'';position:absolute;left:-9px;right:-9px;top:50%;height:4px;background:#f5b82e;transform:rotate(-40deg);border-radius:2px}
+.bar.cm{width:24px;height:32px;background:none;border-radius:0;transform:none;margin-left:6px}.bar.x{opacity:.55}.bar.x::after{content:'';position:absolute;left:-9px;right:-9px;top:50%;height:4px;background:#f5b82e;transform:rotate(-40deg);border-radius:2px}
 .cou{display:block;width:22px;height:30px;border:3px solid #fff;margin-left:6px;background:repeating-linear-gradient(35deg,#fff 0 3px,transparent 3px 8px)}
 #app{display:none;gap:12px;padding:12px;height:calc(100vh - 92px)}
 #table{flex:1;display:flex;flex-direction:column;min-width:0}
@@ -147,7 +147,8 @@ function draw(){
   const ang=k=>(90+k*360/n)*Math.PI/180;
   const pos=(k,rx,ry)=>`left:${50+rx*Math.cos(ang(k))}%;top:${50+ry*Math.sin(ang(k))}%`;
   const W=$('#fi').offsetWidth,H=$('#fi').offsetHeight;
-  const tally=t=>`<div class="trow"><span class="tn t${t}">${t?'Orange':'Bleue'}</span><span class="bars">${Array.from({length:7},(_,i)=>`<i class="bar ${i<S.score[t]?'x':''}"></i>`).join('')}${'<i class="cou"></i>'.repeat(S.cou[t])}</span></div>`;
+  const CM='<svg viewBox="0 0 24 40" width="22" height="30"><path d="M8 38V13C8 2 22 2 22 10C22 17 14 17 12 14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>';
+  const tally=t=>`<div class="trow"><span class="tn t${t}">${t?'Orange':'Bleue'}</span><span class="bars">${Array.from({length:7+S.cou[t]},(_,i)=>`<i class="bar ${i>=7?'cm':''} ${i<S.score[t]?'x':''}">${i>=7?CM:''}</i>`).join('')}</span></div>`;
   $('#sc').innerHTML=lobby?'':`<div class="sb">${S.dbl?'<span class="badge">Points ×2</span>':''}${S.trump?`<span class="badge">Atout ${S.trump}</span>`:''}${S.taker!=null&&S.phase=='play'?`<span class="badge">${E(S.names[S.taker])} a pris</span>`:''}<div class="tally">${tally(0)}${tally(1)}</div></div>`;
   if(prev&&prev.trick.length&&!S.trick.length&&S.last&&!lobby){
     const aw=ang((S.last.w-me+n)%n);
@@ -163,7 +164,7 @@ function draw(){
     const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i));
     seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}${S.phase=='draw'&&S.draw.team.includes(i)?' <b class="tk">ÉQUIPE BLEUE</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
   let mid='';
-  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n?btn('Lancer la partie',{t:'start'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:'<p>En attente du créateur…</p>');
+  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n?btn('Jouer directement',{t:'start'})+btn('Tirer aux as',{t:'aces'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:'<p>En attente du créateur…</p>');
   const tr=S.trick.map(t=>{const k=(t.p-me+n)%n,isNew=!seenT.has(t.c);seenT.add(t.c);
     return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
   const kd=(S.dealer-me+n)%n;
@@ -178,7 +179,7 @@ function draw(){
   if(S.phase=='cut'&&me==S.cutter)ctl=btn('Ne pas couper',{t:'cut',n:0})+btn('Retourner la 1re carte',{t:'flip'})+`<input id="cn" type="number" min="1" max="23" value="12" style="width:70px">`+btn('Couper',{t:'cut',n:'cn'});
   if(S.phase=='bid'&&me==S.bidder)ctl=btn('Je vais',{t:'bid',go:1})+btn('Je passe',{t:'bid',go:0});
   if(S.phase=='roundEnd')ctl=`Points : bleus ${S.pts[0]} – oranges ${S.pts[1]} `+btn('Manche suivante',{t:'next'});
-  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7?'bleue':'orange'} ! `+btn('Revanche',{t:'revenge'})+(S.host?btn('Tirer aux as',{t:'aces'}):'');
+  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7+S.cou[0]?'bleue':'orange'} ! `+btn('Revanche',{t:'revenge'})+(S.host?btn('Tirer aux as',{t:'aces'}):'');
   $('#ctl').innerHTML=ctl;
   const myTurn=S.phase=='play'&&S.turn==me&&S.trick.length<n;
   const ls=S.trick.length?S.trick[0].c.slice(-1):null,hasL=ls&&S.hand.some(c=>c.slice(-1)==ls);
