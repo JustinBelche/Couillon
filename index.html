@@ -26,7 +26,7 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 .c{display:inline-block;width:52px;height:76px;background:#fff;color:#111;border-radius:8px;text-align:center;font-weight:700;font-size:20px;padding-top:11px;margin:2px;box-shadow:0 2px 5px #0006;vertical-align:top;transition:transform .15s,opacity .2s}
 .c.mini{width:28px;height:40px;font-size:12px;padding-top:5px;margin:1px;border-radius:5px}
 .c.back{background:repeating-linear-gradient(45deg,#2f4f9a 0 6px,#264080 6px 12px);border:3px solid #fff}
-.c.r{color:#d11}.c.h{cursor:pointer}.c.h:hover{transform:translateY(-14px)}.c.dim{opacity:.45}
+.c.glow{box-shadow:0 0 12px 3px #f5b82e}.c.r{color:#d11}.c.h{cursor:pointer}.c.h:hover{transform:translateY(-14px)}.c.dim{opacity:.45}
 @keyframes deal{from{transform:translateY(-200px) scale(.5) rotate(-25deg);opacity:0}}
 .c.deal{animation:deal .5s ease-out backwards}
 .dst{position:absolute;transform:translate(-50%,-50%);display:flex}.dst .c{margin:0 -16px 0 0}.dst .c:last-child{margin-right:0}.c.ace{outline:3px solid #f5b82e}
@@ -50,6 +50,7 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 @media(max-width:800px){#app{flex-direction:column;height:auto}#side{width:100%;height:240px}#felt{margin:10px 24px;min-height:340px}}
 </style></head><body>
 <header><div class="row"><b>🂡 Couyon</b><button id="bl" data-a='{"t":"leave"}' style="display:none">← Tables</button><button id="bc" data-a='{"t":"cam"}' style="display:none">📷 Caméra</button></div><div id="sc"></div></header>
+<div id="ver" style="display:none;position:fixed;top:0;left:0;right:0;z-index:20;background:#c33;text-align:center;padding:6px">⚠ Votre page n'est pas à jour : faites Ctrl + F5 (et vérifiez que server.js et index.html sont tous les deux à jour).</div>
 <div id="login"><h2>Couyon en ligne</h2><input id="name" placeholder="Votre pseudo"><button onclick="join()">Entrer</button></div>
 <div id="home"></div>
 <div id="app"><div id="table"><div id="felt"><div id="fi"></div><div id="fx"></div></div><div class="msg" id="msg"></div><div class="row" id="ctl"></div><div class="row" id="hand"></div></div>
@@ -58,7 +59,7 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const tok=localStorage.tok||(localStorage.tok=Math.random().toString(36).slice(2)+Date.now());
 $('#name').value=localStorage.name||'';
-let seenD=new Set(),ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
+const VER=6;let seenD=new Set(),ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
 const tx=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
 function join(){const name=$('#name').value.trim();if(!name)return;localStorage.name=name;logged=true;$('#login').style.display='none';connect()}
 function connect(){
@@ -69,7 +70,7 @@ function connect(){
     if(d.rtc)return rtc(d.rtc);
     if(d.list)list=d.list;
     if(d.left){S=null;prev=null;stopCam()}
-    if(d.phase){prev=S;S=d;if(prev&&prev.names.some((x,i)=>S.names[i]!==x))resetPeers()}
+    if(d.phase){$('#ver').style.display=d.ver===VER?'none':'block';prev=S;S=d;if(prev&&prev.names.some((x,i)=>S.names[i]!==x))resetPeers()}
     update()};
   ws.onclose=()=>logged&&setTimeout(connect,2000);
 }
@@ -187,7 +188,7 @@ function draw(){
   const fresh=prev&&prev.hand.length==0&&S.hand.length>0;
   const isF=S.phase=='forced'&&me==(S.dealer+1)%n;
   $('#hand').innerHTML=isF
-    ?`<div style="width:100%;text-align:center;font-size:13px">Choisissez l'atout : jouez une de vos 4 cartes (sa couleur sera l'atout).${S.canH?' Vous avez les 4 couleurs : vous pouvez aussi jouer une carte cachée.':''}</div>`+sortHand(S.hand).map(c=>`<div data-a='{"t":"force","c":"${c}"}'>${card(c,0,0,'h')}</div>`).join('')+Array.from({length:S.fh},(_,i)=>S.canH?`<div data-a='{"t":"force","h":${i}}'><div class="c back h"></div></div>`:'<div class="c back dim"></div>').join('')
+    ?`<div style="width:100%;text-align:center;font-size:13px">Choisissez l'atout : jouez une de vos 4 cartes (sa couleur sera l'atout).${S.canH?' Vous avez les 4 couleurs : vous pouvez aussi jouer une carte cachée.':''}</div>`+sortHand(S.hand).map(c=>`<div data-a='{"t":"force","c":"${c}"}' style="display:inline-block;cursor:pointer">${card(c,0,0,'h glow')}</div>`).join('')+Array.from({length:S.fh},(_,i)=>S.canH?`<div data-a='{"t":"force","h":${i}}'><div class="c back h"></div></div>`:'<div class="c back dim"></div>').join('')
     :S.blind
     ?`<div style="width:100%;text-align:center;font-size:13px">Vous êtes le donneur : vous ne voyez pas votre jeu tant que quelqu'un n'est pas allé.</div>`+Array.from({length:S.counts[me]},(_,i)=>`<div class="c back ${prev&&prev.phase=='cut'?'deal':''}" style="animation-delay:${i*70}ms"></div>`).join('')
     :sortHand(S.hand).map((c,i)=>card(c,ok(c),myTurn&&!ok(c),fresh?'deal':'',fresh?`animation-delay:${i*70}ms`:'')).join('');

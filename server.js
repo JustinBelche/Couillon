@@ -53,7 +53,7 @@ function endTrick(r){
 function send(r){
   const n=r.players.length;
   r.players.forEach((p,i)=>{if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify({
-    me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fvis:p.hand,fh:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fhid.length:0,canH:(r.phase=='forced'&&i==(r.dealer+1)%n)&&allSuits(r.fvis),forced:!!r.forced,blind:r.phase=='bid'&&i==r.dealer,
+    me:i,ver:6,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fvis:p.hand,fh:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fhid.length:0,canH:(r.phase=='forced'&&i==(r.dealer+1)%n)&&allSuits(r.fvis),forced:!!r.forced,blind:r.phase=='bid'&&i==r.dealer,
     draw:r.draw||null,host:r.host==p.token||!r.players.some(x=>x.token==r.host&&x.ws),taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
     score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat}))});
   pushLists();
@@ -163,7 +163,7 @@ function act(r,me,m){
     if(r.trick.length==n){r.lock=true;send(r);setTimeout(()=>endTrick(r),1800);return}
     r.turn=(me+1)%n;r.msg='';
   }
-  else if(m.t=='force'&&r.phase=='forced'&&me==(r.dealer+1)%n){
+  else if((m.t=='force'||m.t=='play')&&r.phase=='forced'&&me==(r.dealer+1)%n){
     let c;
     if(m.h!=null){if(!allSuits(r.fvis))return;c=r.fhid[+m.h]}else{c=m.c;if(!r.fvis.includes(c))return}
     if(!c)return;
