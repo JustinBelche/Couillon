@@ -2,6 +2,7 @@ const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServe
 const srv=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(fs.readFileSync(path.join(__dirname,'index.html')))});
 const wss=new WebSocketServer({server:srv});
 const TN=['bleue','orange'],R={},RK=['9','10','J','Q','K','A'],PT={A:4,K:3,Q:2,J:1},SU=['♠','♥','♦','♣'];
+const allSuits=a=>SU.every(s=>a.some(c=>c.slice(-1)==s));
 const team=i=>i%2,rk=c=>RK.indexOf(c.slice(0,-1)),su=c=>c.slice(-1),pt=c=>PT[c.slice(0,-1)]||0;
 const sortH=h=>h.sort((a,b)=>SU.indexOf(su(a))-SU.indexOf(su(b))||rk(b)-rk(a));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -9,7 +10,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 function newRound(r){
   const n=r.players.length;
   r.deck=shuffle(SU.flatMap(s=>RK.map(k=>k+s)));
-  Object.assign(r,{phase:'cut',trump:null,trick:[],tt:[0,0],pts:[0,0],turnNo:1,turned:null,lock:false,bidder:null,turn:null,taker:null,last:null,tp:false,says:{}});
+  Object.assign(r,{phase:'cut',trump:null,trick:[],tt:[0,0],pts:[0,0],turnNo:1,turned:null,lock:false,bidder:null,turn:null,taker:null,last:null,tp:false,says:{},seen:[]});
   r.players.forEach(p=>p.hand=[]);
   r.msg=r.players[(r.dealer+n-1)%n].name+' peut couper le jeu.';
 }
@@ -17,6 +18,11 @@ function deal(r,cut,pre=''){
   const n=r.players.length;
   r.deck=r.deck.slice(cut).concat(r.deck.slice(0,cut));
   r.deck.forEach((c,j)=>r.players[(r.dealer+1+j)%n].hand.push(c));
+  if(r.forced){
+    const F=(r.dealer+1)%n,h=r.players[F].hand;r.fvis=h.slice(0,4);r.fhid=h.slice(4);r.turned=null;r.turnNo=1;r.says={};
+    r.players.forEach(p=>sortH(p.hand));r.phase='forced';r.bidder=null;
+    r.msg=pre+' '+r.players[F].name+' voit ses 4 premières cartes et choisit l\'atout en la jouant.';return;
+  }
   r.cands=[...r.players[r.dealer].hand].reverse();
   r.says={};r.turned=r.cands[0];r.turnNo=1;r.players.forEach(p=>sortH(p.hand));
   r.phase='bid';r.bidder=(r.dealer+1)%n;r.passes=0;
@@ -47,7 +53,7 @@ function endTrick(r){
 function send(r){
   const n=r.players.length;
   r.players.forEach((p,i)=>{if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify({
-    me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:p.hand,blind:r.phase=='bid'&&i==r.dealer,
+    me:i,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fvis:p.hand,fh:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fhid.length:0,canH:(r.phase=='forced'&&i==(r.dealer+1)%n)&&allSuits(r.fvis),forced:!!r.forced,blind:r.phase=='bid'&&i==r.dealer,
     draw:r.draw||null,host:r.host==p.token||!r.players.some(x=>x.token==r.host&&x.ws),taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
     score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat}))});
   pushLists();
@@ -56,31 +62,50 @@ function send(r){
 function aiMove(r,i){
   const h=r.players[i].hand,n=r.players.length;
   if(r.phase=='cut')return{t:'cut',n:Math.floor(Math.random()*4)*3};
+  if(r.phase=='forced'){
+    const v=r.fvis,cnt=s=>v.filter(c=>su(c)==s).length,sc=c=>cnt(su(c))*10+rk(c);
+    const best=v.slice().sort((a,b)=>sc(b)-sc(a))[0];
+    if(allSuits(v))return rk(best)>=3?{t:'force',c:best}:{t:'force',h:Math.floor(Math.random()*2)};
+    return{t:'force',c:best};
+  }
   if(r.phase=='bid'){
-    if(i==r.dealer)return{t:'bid',go:pt(r.turned)>=3||Math.random()<0.25};
-    const s=su(r.turned),m=h.filter(c=>su(c)==s),str=m.length*2+m.reduce((x,c)=>x+pt(c),0);
+    if(i==r.dealer){ // à l'aveugle : seule la carte retournée est connue
+      const p=[.12,.12,.2,.28,.45,.55][rk(r.turned)]+.1*(r.turnNo-1);
+      return{t:'bid',go:Math.random()<p};
+    }
+    const s=su(r.turned),m=h.filter(c=>su(c)==s),mate=(i-r.dealer)%2==0;
+    const str=m.length*2+m.reduce((x,c)=>x+pt(c),0)+(mate?1:-1)*pt(r.turned)*.5;
     return{t:'bid',go:str>=(r.turnNo==1?9:r.turnNo==2?7:5)*h.length/6};
   }
-  const ls=r.trick.length?su(r.trick[0].c):null;
-  let L=h;if(ls&&h.some(c=>su(c)==ls))L=h.filter(c=>su(c)==ls||su(c)==r.trump);
-  const v=c=>(su(c)==r.trump?100:su(c)==ls?0:-100)+rk(c);
-  const low=a=>a.slice().sort((x,y)=>(su(x)==r.trump)-(su(y)==r.trump)||pt(x)-pt(y)||rk(x)-rk(y))[0];
-  if(!r.trick.length){const nt=h.filter(c=>su(c)!=r.trump),a=nt.length?nt:h;return{t:'play',c:a.slice().sort((x,y)=>rk(y)-rk(x))[0]}}
+  const T=r.trump,ls=r.trick.length?su(r.trick[0].c):null,hasT=h.filter(c=>su(c)==T);
+  let L=h;if(ls&&h.some(c=>su(c)==ls))L=h.filter(c=>su(c)==ls||su(c)==T);
+  const v=c=>(su(c)==T?100:su(c)==ls?0:-100)+rk(c);
+  const low=a=>a.slice().sort((x,y)=>(su(x)==T)-(su(y)==T)||pt(x)-pt(y)||rk(x)-rk(y))[0];
+  const hi=a=>a.slice().sort((x,y)=>rk(y)-rk(x))[0];
+  const mine=team(i)==team(r.taker);
+  if(!r.trick.length){ // entame
+    const out=6-r.seen.filter(c=>su(c)==T).length-hasT.length,nt=h.filter(c=>su(c)!=T);
+    if(hasT.length&&out>0&&(mine?(hasT.length>=2||rk(hi(hasT))>=4):hasT.length>=3))return{t:'play',c:hi(hasT)}; // « toucher »
+    if(nt.length){const top=hi(nt);return{t:'play',c:rk(top)>=4?top:low(nt)}}
+    return{t:'play',c:hi(hasT)};
+  }
   let best=r.trick[0];r.trick.forEach(t=>{if(v(t.c)>v(best.c))best=t});
+  const tv=r.trick.reduce((s,t)=>s+pt(t.c),0),last=r.trick.length==n-1;
   if(team(best.p)==team(i)){
-    if(r.trick.length==n-1){const nt=L.filter(c=>su(c)!=r.trump).sort((x,y)=>pt(y)-pt(x));if(nt.length)return{t:'play',c:nt[0]}}
+    if(last){const nt=L.filter(c=>su(c)!=T).sort((x,y)=>pt(y)-pt(x));if(nt.length&&pt(nt[0])>0)return{t:'play',c:nt[0]}}
     return{t:'play',c:low(L)};
   }
   const win=L.filter(c=>v(c)>v(best.c));
-  return{t:'play',c:low(win.length?win:L)};
+  if(win.length){const c=low(win),cut=su(c)==T&&ls!=T;if(!cut||tv>=2||(last&&tv>=1))return{t:'play',c}} // ne coupe que si le pli vaut le coup
+  return{t:'play',c:low(L)};
 }
 function tick(r){
   if(r.busy||r.phase=='lobby')return;
   const n=r.players.length;let who=-1;
-  if(r.phase=='cut')who=(r.dealer+n-1)%n;else if(r.phase=='bid')who=r.bidder;else if(r.phase=='play'&&!r.lock)who=r.turn;
+  if(r.phase=='cut')who=(r.dealer+n-1)%n;else if(r.phase=='bid')who=r.bidder;else if(r.phase=='forced')who=(r.dealer+1)%n;else if(r.phase=='play'&&!r.lock)who=r.turn;
   if(who<0||!r.players[who].ai)return;
   r.busy=true;
-  setTimeout(()=>{r.busy=false;if(r.phase!='lobby')act(r,who,aiMove(r,who))},r.phase=='bid'?3000:1000);
+  setTimeout(()=>{r.busy=false;if(r.phase!='lobby')act(r,who,aiMove(r,who))},r.phase=='bid'?3000:r.phase=='forced'?2500:1000);
 }
 // ---------- Tirage aux as ----------
 const isHost=(r,i)=>r.players[i].token==r.host||!r.players.some(x=>x.token==r.host&&x.ws);
@@ -110,7 +135,8 @@ function act(r,me,m){
   const n=r.players.length,name=r.players[me].name;
   if(r.phase=='lobby'){
     if(me!=0)return;
-    if(m.t=='size'&&(m.n==4||m.n==6)&&n<=m.n)r.size=m.n;
+    if(m.t=='size'&&(m.n==4||m.n==6)&&n<=m.n){r.size=m.n;if(m.n!=4)r.forced=false}
+    else if(m.t=='mode'&&r.size==4)r.forced=!!m.forced;
     else if(m.t=='addai'&&n<r.size)r.players.push({ai:1,name:'IA '+(++r.aiN),hand:[]});
     else if(m.t=='rm'&&r.players[m.i]&&r.players[m.i].ai)r.players.splice(m.i,1);
     else if(m.t=='aces'&&n==r.size){startDraw(r);return}
@@ -133,9 +159,17 @@ function act(r,me,m){
   else if(m.t=='play'&&r.phase=='play'&&me==r.turn&&!r.lock){
     const p=r.players[me],c=m.c;if(!p.hand.includes(c))return;
     if(r.trick.length){const ls=su(r.trick[0].c);if(p.hand.some(x=>su(x)==ls)&&su(c)!=ls&&su(c)!=r.trump)return}
-    p.hand.splice(p.hand.indexOf(c),1);if(c==r.turned)r.tp=true;r.says={};r.trick.push({p:me,c});
+    p.hand.splice(p.hand.indexOf(c),1);if(c==r.turned)r.tp=true;r.says={};r.seen.push(c);r.trick.push({p:me,c});
     if(r.trick.length==n){r.lock=true;send(r);setTimeout(()=>endTrick(r),1800);return}
     r.turn=(me+1)%n;r.msg='';
+  }
+  else if(m.t=='force'&&r.phase=='forced'&&me==(r.dealer+1)%n){
+    let c;
+    if(m.h!=null){if(!allSuits(r.fvis))return;c=r.fhid[+m.h]}else{c=m.c;if(!r.fvis.includes(c))return}
+    if(!c)return;
+    const p=r.players[me];p.hand.splice(p.hand.indexOf(c),1);r.seen.push(c);
+    r.trump=su(c);r.taker=me;r.phase='play';r.trick=[{p:me,c}];r.turn=(me+1)%n;r.says={};
+    r.msg=name+' joue '+c+(m.h!=null?' (carte cachée)':'')+' : atout '+r.trump+'.';
   }
   else if(m.t=='revenge'&&r.phase=='over'){r.score=[0,0];r.cou=[0,0];r.double=false;r.dealer=(r.dealer+1)%n;newRound(r)}
   else if(m.t=='aces'&&r.phase=='over'&&isHost(r,me)){startDraw(r);return}
@@ -191,4 +225,4 @@ wss.on('connection',ws=>{
   });
 });
 setInterval(()=>{for(const c in R){const r=R[c];if(!alive(r)&&r.dead&&Date.now()-r.dead>5*60000)delete R[c]}},60000);
-srv.listen(process.env.PORT||3000,()=>console.log('Couillon en ligne prêt'));
+srv.listen(process.env.PORT||3000,()=>console.log('Couyon en ligne prêt'));

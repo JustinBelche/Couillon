@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Couillon en ligne</title>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Couyon en ligne</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0f1626;color:#fff}
 header{background:#18233d;padding:6px 16px;display:flex;justify-content:space-between;align-items:center;height:92px;border-bottom:2px solid #f5b82e}
@@ -49,8 +49,8 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 .dot.t0{background:#2f7fd1}.dot.t1{background:#e07b2d}.tl .sc{position:absolute;right:14px;top:10px;color:#aaa;font-size:13px}
 @media(max-width:800px){#app{flex-direction:column;height:auto}#side{width:100%;height:240px}#felt{margin:10px 24px;min-height:340px}}
 </style></head><body>
-<header><div class="row"><b>🂡 Couillon</b><button id="bl" data-a='{"t":"leave"}' style="display:none">← Tables</button><button id="bc" data-a='{"t":"cam"}' style="display:none">📷 Caméra</button></div><div id="sc"></div></header>
-<div id="login"><h2>Couillon en ligne</h2><input id="name" placeholder="Votre pseudo"><button onclick="join()">Entrer</button></div>
+<header><div class="row"><b>🂡 Couyon</b><button id="bl" data-a='{"t":"leave"}' style="display:none">← Tables</button><button id="bc" data-a='{"t":"cam"}' style="display:none">📷 Caméra</button></div><div id="sc"></div></header>
+<div id="login"><h2>Couyon en ligne</h2><input id="name" placeholder="Votre pseudo"><button onclick="join()">Entrer</button></div>
 <div id="home"></div>
 <div id="app"><div id="table"><div id="felt"><div id="fi"></div><div id="fx"></div></div><div class="msg" id="msg"></div><div class="row" id="ctl"></div><div class="row" id="hand"></div></div>
 <div id="side"><div id="log"></div><input id="ci" placeholder="Message…"></div></div>
@@ -149,7 +149,7 @@ function draw(){
   const W=$('#fi').offsetWidth,H=$('#fi').offsetHeight;
   const CM='<svg viewBox="0 0 24 40" width="22" height="30"><path d="M8 38V13C8 2 22 2 22 10C22 17 14 17 12 14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>';
   const tally=t=>`<div class="trow"><span class="tn t${t}">${t?'Orange':'Bleue'}</span><span class="bars">${Array.from({length:7+S.cou[t]},(_,i)=>`<i class="bar ${i>=7?'cm':''} ${i<S.score[t]?'x':''}">${i>=7?CM:''}</i>`).join('')}</span></div>`;
-  $('#sc').innerHTML=lobby?'':`<div class="sb">${S.dbl?'<span class="badge">Points ×2</span>':''}${S.trump?`<span class="badge">Atout ${S.trump}</span>`:''}${S.taker!=null&&S.phase=='play'?`<span class="badge">${E(S.names[S.taker])} a pris</span>`:''}<div class="tally">${tally(0)}${tally(1)}</div></div>`;
+  $('#sc').innerHTML=lobby?'':`<div class="sb">${S.forced?'<span class="badge">Couyon forcé</span>':''}${S.dbl?'<span class="badge">Points ×2</span>':''}${S.trump?`<span class="badge">Atout ${S.trump}</span>`:''}${S.taker!=null&&S.phase=='play'?`<span class="badge">${E(S.names[S.taker])} a pris</span>`:''}<div class="tally">${tally(0)}${tally(1)}</div></div>`;
   if(prev&&prev.trick.length&&!S.trick.length&&S.last&&!lobby){
     const aw=ang((S.last.w-me+n)%n);
     prev.trick.forEach(t=>{const ap=ang((t.p-me+n)%n);
@@ -161,10 +161,10 @@ function draw(){
   let seats='';
   for(let k=0;k<n;k++){const i=(me+k)%n,p=pos(k,46,45);
     if(i>=N){seats+=`<div class="seat" style="${p}"><div class="av empty">?</div>${me==0?btn('+ IA',{t:'addai'}):'<small>libre</small>'}</div>`;continue}
-    const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i));
+    const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i)||(S.phase=='forced'&&(S.dealer+1)%n==i));
     seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}${S.phase=='draw'&&S.draw.team.includes(i)?' <b class="tk">ÉQUIPE BLEUE</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
   let mid='';
-  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n?btn('Jouer directement',{t:'start'})+btn('Tirer aux as',{t:'aces'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:'<p>En attente du créateur…</p>');
+  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n&&n==4?`<div class="row">${btn(S.forced?'✅ Couyon forcé : activé':'Couyon forcé : désactivé',{t:'mode',forced:!S.forced})}</div>`:''}${N==n?btn('Jouer directement',{t:'start'})+btn('Tirer aux as',{t:'aces'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:`<p>En attente du créateur…</p>${S.forced?'<p>Mode : couyon forcé</p>':''}`);
   const tr=S.trick.map(t=>{const k=(t.p-me+n)%n,isNew=!seenT.has(t.c);seenT.add(t.c);
     return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
   const kd=(S.dealer-me+n)%n;
@@ -185,7 +185,10 @@ function draw(){
   const ls=S.trick.length?S.trick[0].c.slice(-1):null,hasL=ls&&S.hand.some(c=>c.slice(-1)==ls);
   const ok=c=>myTurn&&(!hasL||c.slice(-1)==ls||c.slice(-1)==S.trump);
   const fresh=prev&&prev.hand.length==0&&S.hand.length>0;
-  $('#hand').innerHTML=S.blind
+  const isF=S.phase=='forced'&&me==(S.dealer+1)%n;
+  $('#hand').innerHTML=isF
+    ?`<div style="width:100%;text-align:center;font-size:13px">Choisissez l'atout : jouez une de vos 4 cartes (sa couleur sera l'atout).${S.canH?' Vous avez les 4 couleurs : vous pouvez aussi jouer une carte cachée.':''}</div>`+sortHand(S.hand).map(c=>`<div data-a='{"t":"force","c":"${c}"}'>${card(c,0,0,'h')}</div>`).join('')+Array.from({length:S.fh},(_,i)=>S.canH?`<div data-a='{"t":"force","h":${i}}'><div class="c back h"></div></div>`:'<div class="c back dim"></div>').join('')
+    :S.blind
     ?`<div style="width:100%;text-align:center;font-size:13px">Vous êtes le donneur : vous ne voyez pas votre jeu tant que quelqu'un n'est pas allé.</div>`+Array.from({length:S.counts[me]},(_,i)=>`<div class="c back ${prev&&prev.phase=='cut'?'deal':''}" style="animation-delay:${i*70}ms"></div>`).join('')
     :sortHand(S.hand).map((c,i)=>card(c,ok(c),myTurn&&!ok(c),fresh?'deal':'',fresh?`animation-delay:${i*70}ms`:'')).join('');
   placeVids();
