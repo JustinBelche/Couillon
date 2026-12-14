@@ -48,18 +48,37 @@ input,button{font:inherit;padding:8px 12px;border-radius:8px;border:0}button{bac
 .tl p{margin:6px 0}.dim{color:#888}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:10px}
 .dot.t0{background:#2f7fd1}.dot.t1{background:#e07b2d}.tl .sc{position:absolute;right:14px;top:10px;color:#aaa;font-size:13px}
 @media(max-width:800px){#app{flex-direction:column;height:auto}#side{width:100%;height:240px}#felt{margin:10px 24px;min-height:340px}}
+
+:root{--cw:52px}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{flex:none}#home{position:static;inset:auto;flex:1;overflow:auto}
+#app{flex:1;min-height:0;height:auto}#table{min-height:0}#felt{min-height:0}
+.c{width:var(--cw);height:calc(var(--cw)*1.46);font-size:calc(var(--cw)*.38);padding-top:calc(var(--cw)*.2)}
+.c.mini{--cw:26px}.dst .c{margin:0 calc(var(--cw)*-.3) 0 0}.dst .c:last-child{margin-right:0}
+.tzs{display:flex}.tzs .c{margin:0 calc(var(--cw)*-.35) 0 0}.tzs .c:last-of-type{margin-right:0}.c.old{opacity:.6;transform:scale(.85)}
+#hand{flex-wrap:nowrap;overflow-x:auto}#chatb,#chatx{display:none}.unread{background:#e33!important;color:#fff}
+@media(max-width:800px){
+ :root{--cw:calc((100vw - 24px)/6.6 - 4px)}
+ header{height:auto;padding:4px 8px;flex-wrap:wrap;gap:4px}.tally{padding:0 8px}.trow{height:27px}.bars{gap:7px;height:24px}.bar{height:20px}
+ .bar.cm{width:18px;height:22px;margin-left:4px}.bar.cm svg{width:16px;height:22px}.tn{width:48px;font-size:11px}.badge{font-size:11px;padding:2px 7px}
+ #app{flex-direction:column;padding:4px;gap:4px}#felt{margin:6px 6px 2px;border-width:6px;flex:1}
+ #side{display:none;position:fixed;left:0;right:0;bottom:0;height:55vh;width:auto;z-index:15;border-radius:14px 14px 0 0}#side.open{display:flex}
+ #chatb{display:block;position:fixed;right:8px;top:96px;z-index:14;border-radius:50%;width:44px;height:44px;padding:0;font-size:20px}#chatx{display:block;margin-bottom:6px}
+ .seat{min-width:62px;font-size:10px}.av{width:34px;height:34px;font-size:15px}.av.cam{width:56px;height:56px}
+ .msg{font-size:12px;min-height:18px}.say{font-size:11px;top:-26px}button{padding:6px 9px;font-size:13px}#hand{justify-content:center}
+}
 </style></head><body>
 <header><div class="row"><b>🂡 Couyon</b><button id="bl" data-a='{"t":"leave"}' style="display:none">← Tables</button><button id="bc" data-a='{"t":"cam"}' style="display:none">📷 Caméra</button></div><div id="sc"></div></header>
 <div id="ver" style="display:none;position:fixed;top:0;left:0;right:0;z-index:20;background:#c33;text-align:center;padding:6px">⚠ Votre page n'est pas à jour : faites Ctrl + F5 (et vérifiez que server.js et index.html sont tous les deux à jour).</div>
 <div id="login"><h2>Couyon en ligne</h2><input id="name" placeholder="Votre pseudo"><button onclick="join()">Entrer</button></div>
 <div id="home"></div>
-<div id="app"><div id="table"><div id="felt"><div id="fi"></div><div id="fx"></div></div><div class="msg" id="msg"></div><div class="row" id="ctl"></div><div class="row" id="hand"></div></div>
-<div id="side"><div id="log"></div><input id="ci" placeholder="Message…"></div></div>
+<div id="app"><button id="chatb">💬</button><div id="table"><div id="felt"><div id="fi"></div><div id="fx"></div></div><div class="msg" id="msg"></div><div class="row" id="ctl"></div><div class="row" id="hand"></div></div>
+<div id="side"><button id="chatx">✕ Fermer le chat</button><div id="log"></div><input id="ci" placeholder="Message…"></div></div>
 <script>
 const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const tok=localStorage.tok||(localStorage.tok=Math.random().toString(36).slice(2)+Date.now());
 $('#name').value=localStorage.name||'';
-const VER=6;let seenD=new Set(),ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
+const VER=7;let seenD=new Set(),ws,S=null,prev=null,list=[],logged=false,seenT=new Set(),local=null,pcs={},vids={},vel={};
 const tx=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
 function join(){const name=$('#name').value.trim();if(!name)return;localStorage.name=name;logged=true;$('#login').style.display='none';connect()}
 function connect(){
@@ -76,16 +95,17 @@ function connect(){
 }
 function update(){
   $('#home').style.display=S?'none':'block';$('#app').style.display=S?'flex':'none';
-  $('#bl').style.display=$('#bc').style.display=S?'':'none';
+  $('#bl').style.display=S?'':'none';$('#bc').style.display=S&&!S.spec?'':'none';
   if(S)draw();else{$('#sc').innerHTML='';home()}
 }
 function home(){
-  const tile=r=>`<div class="tl ${r.open||r.mine?'clk':''}" ${r.open||r.mine?`data-a='{"t":"join","room":"${r.code}"}'`:''}>${r.phase!='lobby'?`<span class="sc">bleue ${r.score[0]} – ${r.score[1]} orange</span>`:''}${r.names.map((x,i)=>`<p><i class="dot t${i%2}"></i>${E(x)}${r.ai[i]?' 🤖':''}</p>`).join('')}${r.open?`<p class="dim">Ouverte (${r.names.length}/${r.size})</p>`:r.phase=='lobby'?'<p class="dim">Complète</p>':r.mine?'<p class="dim">Reprendre ma place</p>':''}</div>`;
+  const tile=r=>`<div class="tl clk" data-a='{"t":"join","room":"${r.code}"}'>${r.phase!='lobby'?`<span class="sc">bleue ${r.score[0]} – ${r.score[1]} orange</span>`:''}${r.names.map((x,i)=>`<p><i class="dot t${i%2}"></i>${E(x)}${r.ai[i]?' 🤖':''}</p>`).join('')}${r.open?`<p class="dim">Ouverte (${r.names.length}/${r.size})</p>`:r.phase=='lobby'?'<p class="dim">Complète · regarder</p>':r.mine?'<p class="dim">Reprendre ma place</p>':'<p class="dim">Regarder / remplacer une IA</p>'}</div>`;
   const o=list.filter(r=>r.phase=='lobby'),c=list.filter(r=>r.phase!='lobby');
   $('#home').innerHTML=`<h1>Tables ouvertes</h1><div class="grid"><div class="tl new clk" data-a='{"t":"create"}'>+ Nouvelle table</div>${o.map(tile).join('')}</div><h1>Tables en cours</h1><div class="grid">${c.map(tile).join('')}</div>${c.length?'':'<p class="dim">Aucune table en cours.</p>'}`;
 }
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const o=JSON.parse(b.dataset.a);
   if(o.t=='cam')return toggleCam();if(o.n==='cn')o.n=+$('#cn').value;tx(o)};
+$('#chatb').onclick=()=>{$('#side').classList.add('open');$('#chatb').classList.remove('unread')};$('#chatx').onclick=()=>$('#side').classList.remove('open');
 $('#ci').onkeydown=e=>{if(e.key=='Enter'&&e.target.value.trim()){tx({t:'chat',x:e.target.value});e.target.value=''}};
 // ---------- webcam (WebRTC, signalisation via le serveur) ----------
 const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
@@ -143,8 +163,8 @@ function sortHand(h){
   return best.flatMap(s=>h.filter(c=>c.slice(-1)==s).sort((a,b)=>RO.indexOf(a.slice(0,-1))-RO.indexOf(b.slice(0,-1))));
 }
 function draw(){
-  const n=S.size,me=S.me,N=S.names.length,tm=i=>i%2,lobby=S.phase=='lobby';
-  $('#log').innerHTML=S.chat.map(m=>`<p><b>${E(m.n)}</b> ${E(m.x)}</p>`).join('');$('#log').scrollTop=1e9;
+  const n=S.size,me=S.me,N=S.names.length,tm=i=>i%2,lobby=S.phase=='lobby',sp=!!S.spec,adm=!sp&&S.me==0,mob=innerWidth<=800;
+  $('#log').innerHTML=S.chat.map(m=>`<p><b>${E(m.n)}</b> ${E(m.x)}</p>`).join('');$('#log').scrollTop=1e9;if(S.chat.length>(window.lc||0)&&mob&&!$('#side').classList.contains('open'))$('#chatb').classList.add('unread');window.lc=S.chat.length;
   const ang=k=>(90+k*360/n)*Math.PI/180;
   const pos=(k,rx,ry)=>`left:${50+rx*Math.cos(ang(k))}%;top:${50+ry*Math.sin(ang(k))}%`;
   const W=$('#fi').offsetWidth,H=$('#fi').offsetHeight;
@@ -160,33 +180,39 @@ function draw(){
   }
   if(!S.trick.length)seenT.clear();
   let seats='';
-  for(let k=0;k<n;k++){const i=(me+k)%n,p=pos(k,46,45);
-    if(i>=N){seats+=`<div class="seat" style="${p}"><div class="av empty">?</div>${me==0?btn('+ IA',{t:'addai'}):'<small>libre</small>'}</div>`;continue}
+  for(let k=0;k<n;k++){const i=(me+k)%n,p=pos(k,mob?40:46,mob?42:45);
+    if(i>=N){seats+=`<div class="seat" style="${p}"><div class="av empty">?</div>${adm?btn('+ IA',{t:'addai'}):'<small>libre</small>'}</div>`;continue}
     const act=!lobby&&((S.phase=='play'&&S.turn==i&&S.trick.length<n)||(S.phase=='bid'&&S.bidder==i)||(S.phase=='cut'&&S.cutter==i)||(S.phase=='forced'&&(S.dealer+1)%n==i));
-    seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}${S.phase=='draw'&&S.draw.team.includes(i)?' <b class="tk">ÉQUIPE BLEUE</b>':''}</div>${lobby?(S.ai[i]&&me==0?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
+    seats+=`<div class="seat ${act?'act':''}" style="${p}">${S.says[i]?`<div class="say">${S.says[i]}</div>`:''}<div class="av t${tm(i)}" ${S.ai[i]?'':`data-i="${i}"`}>${E(S.names[i][0]||'?')}</div><div class="nm">${E(S.names[i])}${S.ai[i]?' 🤖':''}${!lobby&&S.dealer==i?' <b class="d">D</b>':''}${S.phase=='play'&&S.taker===i?' <b class="tk">A PRIS</b>':''}${S.phase=='draw'&&S.draw.team.includes(i)?' <b class="tk">ÉQUIPE BLEUE</b>':''}</div>${lobby?(S.ai[i]&&adm?btn('✕',{t:'rm',i}):''):`<small>${S.counts[i]} cartes</small>`}</div>`}
   let mid='';
-  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(me==0?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n&&n==4?`<div class="row">${btn(S.forced?'✅ Couyon forcé : activé':'Couyon forcé : désactivé',{t:'mode',forced:!S.forced})}</div>`:''}${N==n?btn('Jouer directement',{t:'start'})+btn('Tirer aux as',{t:'aces'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:`<p>En attente du créateur…</p>${S.forced?'<p>Mode : couyon forcé</p>':''}`);
+  if(lobby)mid=`<h3>Table de ${E(S.names[0])}</h3>`+(adm?`<div class="row">${btn('Table à 4',{t:'size',n:4})}${btn('Table à 6',{t:'size',n:6})}</div><p>${N}/${n} joueurs</p>${N==n&&n==4?`<div class="row">${btn(S.forced?'✅ Couyon forcé : activé':'Couyon forcé : désactivé',{t:'mode',forced:!S.forced})}</div>`:''}${N==n?btn('Jouer directement',{t:'start'})+btn('Tirer aux as',{t:'aces'}):'<p>Ajoutez des IA ou attendez vos amis</p>'}`:`<p>En attente du créateur…</p>${S.forced?'<p>Mode : couyon forcé</p>':''}`);
   const tr=S.trick.map(t=>{const k=(t.p-me+n)%n,isNew=!seenT.has(t.c);seenT.add(t.c);
     return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
   const kd=(S.dealer-me+n)%n;
-  const tz=(S.turned&&!S.tp&&(S.phase=='bid'||S.phase=='play'))?`<div class="tcp tz" style="${pos(kd,30,28)}">${card(S.turned)}<span class="tzl">Carte de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
+  const tl=S.tl||[];
+  const tz=(tl.length&&(S.phase=='bid'||S.phase=='play'))?`<div class="tcp tzs" style="${pos(kd,30,28)}">${tl.map((c,i)=>{const cur=i==tl.length-1;return cur&&S.tp?'':card(c,0,0,cur?'tz':'old')}).join('')}<span class="tzl">Cartes de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
   let ds='';
   if(S.phase=='draw'){const by={};S.draw.cards.forEach((s,i)=>{(by[s.p]=by[s.p]||[]).push([s.c,i])});
     ds=Object.keys(by).map(j=>`<div class="dst" style="${pos((j-me+n)%n,25,23)}">${by[j].map(([c,i])=>{const nw=!seenD.has(i);seenD.add(i);return card(c,0,0,(nw?'deal ':'')+(c[0]=='A'?'ace':''))}).join('')}</div>`).join('')}else seenD.clear();
+  if(S.claim)ds+=`<div class="dst" style="${pos((S.claim.p-me+n)%n,25,23)}">${S.claim.cards.map(c=>card(c,0,0,'ace')).join('')}</div>`;
   const lb=S.last&&!lobby&&S.phase!='draw'?`<div id="lastb">Dernier pli · ${E(S.names[S.last.w])}<br>${S.last.t.map(t=>card(t.c,0,0,'mini')).join('')}</div>`:'';
   $('#fi').innerHTML=seats+`<div class="mid">${mid}</div>`+tz+tr+ds+lb;
   $('#msg').textContent=lobby?'':(S.msg||'');
   let ctl='';
-  if(S.phase=='cut'&&me==S.cutter)ctl=btn('Ne pas couper',{t:'cut',n:0})+btn('Retourner la 1re carte',{t:'flip'})+`<input id="cn" type="number" min="1" max="23" value="12" style="width:70px">`+btn('Couper',{t:'cut',n:'cn'});
-  if(S.phase=='bid'&&me==S.bidder)ctl=btn('Je vais',{t:'bid',go:1})+btn('Je passe',{t:'bid',go:0});
-  if(S.phase=='roundEnd')ctl=`Points : bleus ${S.pts[0]} – oranges ${S.pts[1]} `+btn('Manche suivante',{t:'next'});
-  if(S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7+S.cou[0]?'bleue':'orange'} ! `+btn('Revanche',{t:'revenge'})+(S.host?btn('Tirer aux as',{t:'aces'}):'');
+  if(!sp&&S.phase=='cut'&&me==S.cutter)ctl=btn('Ne pas couper',{t:'cut',n:0})+btn('Retourner la 1re carte',{t:'flip'})+`<input id="cn" type="number" min="1" max="23" value="12" style="width:70px">`+btn('Couper',{t:'cut',n:'cn'});
+  if(!sp&&S.phase=='bid'&&me==S.bidder)ctl=btn('Je vais',{t:'bid',go:1})+btn('Je passe',{t:'bid',go:0});
+  if(!sp&&S.phase=='roundEnd')ctl=`Points : bleus ${S.pts[0]} – oranges ${S.pts[1]} `+btn('Manche suivante',{t:'next'});
+  if(!sp&&S.phase=='over')ctl=`🏆 Partie gagnée par l'équipe ${S.score[0]>=7+S.cou[0]?'bleue':'orange'} ! `+btn('Revanche',{t:'revenge'})+(S.host?btn('Tirer aux as',{t:'aces'}):'');
+  if(!sp&&S.canClaim)ctl+=btn('✋ Taper mes cartes',{t:'claim'});
+  if(S.host&&S.idle>=0&&S.idle!=me&&S.names[S.idle])ctl+=btn('⏱ '+E(S.names[S.idle])+' ne joue pas : remplacer par une IA',{t:'replace',i:S.idle});
+  (S.asks||[]).forEach(a=>ctl+=`<span>🙋 ${E(a.name)} veut remplacer ${E(S.names[a.i]||'une IA')}</span>`+btn('Accepter',{t:'accept',tok:a.tok})+btn('Refuser',{t:'deny',tok:a.tok}));
+  if(sp)ctl='👁 Vous regardez la partie. '+(S.ask?'Demande envoyée au chef de table…':S.names.map((x,i)=>S.ai[i]?btn('Remplacer '+E(x),{t:'ask',i}):'').join(''));
   $('#ctl').innerHTML=ctl;
-  const myTurn=S.phase=='play'&&S.turn==me&&S.trick.length<n;
+  const myTurn=!sp&&S.phase=='play'&&S.turn==me&&S.trick.length<n;
   const ls=S.trick.length?S.trick[0].c.slice(-1):null,hasL=ls&&S.hand.some(c=>c.slice(-1)==ls);
   const ok=c=>myTurn&&(!hasL||c.slice(-1)==ls||c.slice(-1)==S.trump);
   const fresh=prev&&prev.hand.length==0&&S.hand.length>0;
-  const isF=S.phase=='forced'&&me==(S.dealer+1)%n;
+  const isF=!sp&&S.phase=='forced'&&me==(S.dealer+1)%n;
   $('#hand').innerHTML=isF
     ?`<div style="width:100%;text-align:center;font-size:13px">Choisissez l'atout : jouez une de vos 4 cartes (sa couleur sera l'atout).${S.canH?' Vous avez les 4 couleurs : vous pouvez aussi jouer une carte cachée.':''}</div>`+sortHand(S.hand).map(c=>`<div data-a='{"t":"force","c":"${c}"}' style="display:inline-block;cursor:pointer">${card(c,0,0,'h glow')}</div>`).join('')+Array.from({length:S.fh},(_,i)=>S.canH?`<div data-a='{"t":"force","h":${i}}'><div class="c back h"></div></div>`:'<div class="c back dim"></div>').join('')
     :S.blind
