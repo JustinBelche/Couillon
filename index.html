@@ -54,18 +54,18 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh}
 header{flex:none}#home{position:static;inset:auto;flex:1;overflow:auto}
 #app{flex:1;min-height:0;height:auto}#table{min-height:0}#felt{min-height:0}
 .c{width:var(--cw);height:calc(var(--cw)*1.46);font-size:calc(var(--cw)*.38);padding-top:calc(var(--cw)*.2)}
-.c.mini{--cw:26px}.dst .c{margin:0 calc(var(--cw)*-.3) 0 0}.dst .c:last-child{margin-right:0}
+.c.mini{--cw:26px}.c.sm{--cw:34px}.dst .c{margin:0 calc(var(--cw)*-.3) 0 0}.dst .c:last-child{margin-right:0}
 .tzs{display:flex}.tzs .c{margin:0 calc(var(--cw)*-.35) 0 0}.tzs .c:last-of-type{margin-right:0}.c.old{opacity:.6;transform:scale(.85)}
 #hand{flex-wrap:nowrap;overflow-x:auto}#chatb,#chatx{display:none}.unread{background:#e33!important;color:#fff}
-@media(max-width:800px){
- :root{--cw:calc((100vw - 24px)/6.6 - 4px)}
- header{height:auto;padding:4px 8px;flex-wrap:wrap;gap:4px}.tally{padding:0 8px}.trow{height:27px}.bars{gap:7px;height:24px}.bar{height:20px}
+@media(max-width:800px),(max-height:500px){
+ :root{--cw:min(calc((100vw - 24px)/6.6 - 4px),52px,11vh)}
+ header{height:auto;padding:4px 8px;flex-wrap:wrap;gap:4px}.tally{padding:0 8px}.trow{height:24px}.bars{gap:7px;height:22px}.bar{height:18px}
  .bar.cm{width:18px;height:22px;margin-left:4px}.bar.cm svg{width:16px;height:22px}.tn{width:48px;font-size:11px}.badge{font-size:11px;padding:2px 7px}
  #app{flex-direction:column;padding:4px;gap:4px}#felt{margin:6px 6px 2px;border-width:6px;flex:1}
  #side{display:none;position:fixed;left:0;right:0;bottom:0;height:55vh;width:auto;z-index:15;border-radius:14px 14px 0 0}#side.open{display:flex}
  #chatb{display:block;position:fixed;right:8px;top:96px;z-index:14;border-radius:50%;width:44px;height:44px;padding:0;font-size:20px}#chatx{display:block;margin-bottom:6px}
  .seat{min-width:62px;font-size:10px}.av{width:34px;height:34px;font-size:15px}.av.cam{width:56px;height:56px}
- .msg{font-size:12px;min-height:18px}.say{font-size:11px;top:-26px}button{padding:6px 9px;font-size:13px}#hand{justify-content:center}
+ .c.sm{--cw:24px}.msg{font-size:12px;min-height:18px}.say{font-size:11px;top:-26px}button{padding:6px 9px;font-size:13px}#hand{justify-content:center}
 }
 </style></head><body>
 <header><div class="row"><b>🂡 Couyon</b><button id="bl" data-a='{"t":"leave"}' style="display:none">← Tables</button><button id="bc" data-a='{"t":"cam"}' style="display:none">📷 Caméra</button></div><div id="sc"></div></header>
@@ -163,7 +163,7 @@ function sortHand(h){
   return best.flatMap(s=>h.filter(c=>c.slice(-1)==s).sort((a,b)=>RO.indexOf(a.slice(0,-1))-RO.indexOf(b.slice(0,-1))));
 }
 function draw(){
-  const n=S.size,me=S.me,N=S.names.length,tm=i=>i%2,lobby=S.phase=='lobby',sp=!!S.spec,adm=!sp&&S.me==0,mob=innerWidth<=800;
+  const n=S.size,me=S.me,N=S.names.length,tm=i=>i%2,lobby=S.phase=='lobby',sp=!!S.spec,adm=!sp&&S.me==0,mob=innerWidth<=800||innerHeight<=500;
   $('#log').innerHTML=S.chat.map(m=>`<p><b>${E(m.n)}</b> ${E(m.x)}</p>`).join('');$('#log').scrollTop=1e9;if(S.chat.length>(window.lc||0)&&mob&&!$('#side').classList.contains('open'))$('#chatb').classList.add('unread');window.lc=S.chat.length;
   const ang=k=>(90+k*360/n)*Math.PI/180;
   const pos=(k,rx,ry)=>`left:${50+rx*Math.cos(ang(k))}%;top:${50+ry*Math.sin(ang(k))}%`;
@@ -190,10 +190,11 @@ function draw(){
     return `<div class="tcp ${isNew?'new':''}" style="${pos(k,15,14)};--dx:${W*Math.cos(ang(k))*31/100}px;--dy:${H*Math.sin(ang(k))*31/100}px">${card(t.c)}</div>`}).join('');
   const kd=(S.dealer-me+n)%n;
   const tl=S.tl||[];
-  const tz=(tl.length&&(S.phase=='bid'||S.phase=='play'))?`<div class="tcp tzs" style="${pos(kd,30,28)}">${tl.map((c,i)=>{const cur=i==tl.length-1;return cur&&S.tp?'':card(c,0,0,cur?'tz':'old')}).join('')}<span class="tzl">Cartes de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
+  const tz=(tl.length&&(S.phase=='bid'||S.phase=='play'||S.phase=='reveal'))?`<div class="tcp tzs" style="${pos(kd,30,28)}">${tl.map((c,i)=>{const cur=i==tl.length-1;return cur&&S.tp?'':card(c,0,0,cur?'tz':'old')}).join('')}<span class="tzl">Cartes de ${E(S.names[S.dealer])} (donneur)</span></div>`:'';
   let ds='';
   if(S.phase=='draw'){const by={};S.draw.cards.forEach((s,i)=>{(by[s.p]=by[s.p]||[]).push([s.c,i])});
     ds=Object.keys(by).map(j=>`<div class="dst" style="${pos((j-me+n)%n,25,23)}">${by[j].map(([c,i])=>{const nw=!seenD.has(i);seenD.add(i);return card(c,0,0,(nw?'deal ':'')+(c[0]=='A'?'ace':''))}).join('')}</div>`).join('')}else seenD.clear();
+  if(S.reveal)ds+=S.reveal.map((h,j)=>`<div class="dst" style="${pos((j-me+n)%n,27,25)}">${sortHand(h).map(c=>card(c,0,0,'sm')).join('')}</div>`).join('');
   if(S.claim)ds+=`<div class="dst" style="${pos((S.claim.p-me+n)%n,25,23)}">${S.claim.cards.map(c=>card(c,0,0,'ace')).join('')}</div>`;
   const lb=S.last&&!lobby&&S.phase!='draw'?`<div id="lastb">Dernier pli · ${E(S.names[S.last.w])}<br>${S.last.t.map(t=>card(t.c,0,0,'mini')).join('')}</div>`:'';
   $('#fi').innerHTML=seats+`<div class="mid">${mid}</div>`+tz+tr+ds+lb;
@@ -220,4 +221,5 @@ function draw(){
     :sortHand(S.hand).map((c,i)=>card(c,ok(c),myTurn&&!ok(c),fresh?'deal':'',fresh?`animation-delay:${i*70}ms`:'')).join('');
   placeVids();
 }
+addEventListener('resize',()=>{if(S)draw()});
 </script></body></html>

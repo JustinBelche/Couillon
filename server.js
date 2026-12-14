@@ -10,7 +10,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 function newRound(r){
   const n=r.players.length;
   r.deck=shuffle(SU.flatMap(s=>RK.map(k=>k+s)));
-  Object.assign(r,{phase:'cut',trump:null,trick:[],tt:[0,0],pts:[0,0],turnNo:1,turned:null,lock:false,bidder:null,turn:null,taker:null,last:null,tp:false,says:{},seen:[],claim:null,idle:-1,turnedList:[],rev:(r.rev||0)+1});
+  Object.assign(r,{phase:'cut',trump:null,trick:[],tt:[0,0],pts:[0,0],turnNo:1,turned:null,lock:false,bidder:null,turn:null,taker:null,last:null,tp:false,says:{},seen:[],claim:null,reveal:null,idle:-1,turnedList:[],rev:(r.rev||0)+1});
   r.players.forEach(p=>p.hand=[]);
   r.msg=r.players[(r.dealer+n-1)%n].name+' peut couper le jeu.';
 }
@@ -59,10 +59,19 @@ function send(r){
   const mk=(i,p)=>({
     me:i,ver:7,code:r.code,phase:r.phase,size:r.size,names:r.players.map(x=>x.name),ai:r.players.map(x=>!!x.ai),counts:r.players.map(x=>x.hand.length),hand:(r.phase=='bid'&&i==r.dealer)?[]:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fvis:p.hand,fh:(r.phase=='forced'&&i==(r.dealer+1)%n)?r.fhid.length:0,canH:(r.phase=='forced'&&i==(r.dealer+1)%n)&&allSuits(r.fvis),forced:!!r.forced,blind:r.phase=='bid'&&i==r.dealer,
     draw:r.draw||null,host:r.host==p.token||!r.players.some(x=>x.token==r.host&&x.ws),taker:r.taker,says:r.says||{},tp:!!r.tp,dealer:r.dealer,cutter:(r.dealer+n-1)%n,bidder:r.bidder,turned:r.turned,trump:r.trump,turn:r.turn,trick:r.trick||[],last:r.last,
-    score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat,claim:r.claim||null,idle:r.idle,tl:r.turnedList||[],canClaim:i==r.turn&&canClaim(r,i),asks:(p.token&&r.host==p.token)?(r.asks||[]):[]});
+    score:r.score,cou:r.cou,dbl:r.double,tt:r.tt,pts:['roundEnd','over'].includes(r.phase)?r.pts:null,msg:r.msg,turnNo:r.turnNo,chat:r.chat,claim:r.claim||null,reveal:r.reveal||null,idle:r.idle,tl:r.turnedList||[],canClaim:i==r.turn&&canClaim(r,i),asks:(p.token&&r.host==p.token)?(r.asks||[]):[]});
   r.players.forEach((p,i)=>{if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify(mk(i,p)))});
   (r.specs||[]).forEach(sp=>{if(sp.ws.readyState==1)sp.ws.send(JSON.stringify({...mk(-1,{hand:[]}),me:0,spec:true,host:false,asks:[],ask:(r.asks||[]).some(a=>a.tok==sp.token)}))});
   pushLists();
+}
+// ---------- 6 joueurs : même couleur deux fois -> tous les jeux visibles 15 s ----------
+const INS=['Poule mouillée !','Trouillard du dimanche !','Même mamie y allait !','Pétochard !','Couyon !','Lâche comme un lapin !','Tu as peur de ton ombre ?','Cœur de beurre !','Quelle chochotte !','Tu as raté ta vocation !'];
+function revealRedeal(r,note){
+  const n=r.players.length,s=su(r.turned),shame=[];
+  r.phase='reveal';r.reveal=r.players.map(p=>p.hand.slice());r.says={};
+  r.players.forEach((p,i)=>{if(p.hand.filter(c=>su(c)==s).length>=2){r.says[i]=INS[Math.floor(Math.random()*INS.length)];shame.push(p.name)}});
+  r.msg=note+'Même couleur deux fois : tous les jeux sont visibles 15 secondes.'+(shame.length?' Ils avaient de quoi y aller : '+shame.join(', ')+' !':'');
+  setTimeout(()=>{r.dealer=(r.dealer+1)%n;newRound(r);r.msg='Nouvelle donne.';send(r);tick(r)},15000);
 }
 // ---------- Taper ses cartes ----------
 const ALL=SU.flatMap(s=>RK.map(k=>k+s));
@@ -178,6 +187,7 @@ function act(r,me,m){
           if(r.turnNo>=(n==6?2:3)){r.dealer=(r.dealer+1)%n;newRound(r);r.msg=note+'Plus de carte à retourner : nouvelle donne.';break}
           r.says={};r.turnNo++;r.turned=r.cands[r.turnNo-1];
           const same=r.turnedList.some(c=>su(c)==su(r.turned));r.turnedList.push(r.turned);
+          if(same&&n==6){revealRedeal(r,note);break}
           if(!same){r.passes=0;r.bidder=(r.dealer+1)%n;r.msg=note+'Nouvelle carte retournée du donneur ('+r.turned+').';break}
           note+=r.turned+' : même couleur qu\'une carte précédente, personne ne peut y aller. ';
         }
